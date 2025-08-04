@@ -13,6 +13,13 @@ Window {
                                            "Hola Mundo", "Привет мир"]
     property string currentVideo: Qt.resolvedUrl("../../../../flowers.mp4")
     
+    // Update video source if provided from Python
+    Component.onCompleted: {
+        if (typeof videoFilePath !== "undefined" && videoFilePath !== "") {
+            currentVideo = videoFilePath
+        }
+    }
+    
     // Timer to update time display during playback
     Timer {
         id: timeUpdateTimer
@@ -32,6 +39,7 @@ Window {
         videoOutput: videoOutput
         audioOutput: AudioOutput {
             id: audioOutput
+            muted: true  // Mute all audio
         }
         
         // Event handlers moved to Python
@@ -95,7 +103,7 @@ Window {
                 Text {
                     anchors.centerIn: parent
                     text: "Video Player - " + (mediaPlayer.source.toString().split('/').pop() || "No media")
-                    color: "white"
+                    color: "#FFFFFF"  // Fully opaque white
                     font.pixelSize: 16
                     font.bold: true
                 }
@@ -117,7 +125,7 @@ Window {
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: getPlaybackStatusText()
-                        color: "white"
+                        color: "#FFFFFF"  // Fully opaque white
                         font.pixelSize: 14
                         font.bold: true
                     }
@@ -125,7 +133,7 @@ Window {
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: getTimeInfo()
-                        color: "#cccccc"
+                        color: "#FFFFFF"  // Changed from light gray to fully opaque white
                         font.pixelSize: 12
                     }
                 }

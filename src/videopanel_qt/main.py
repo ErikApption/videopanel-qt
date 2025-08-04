@@ -1,5 +1,6 @@
 import sys
 import os
+import argparse
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtMultimedia import QMediaPlayer
@@ -90,11 +91,42 @@ class MediaEventHandler:
                 self.media_player.play()
 
 def main():
+    # Parse command line arguments
+    parser = argparse.ArgumentParser(description='Video Panel Qt Application')
+    parser.add_argument('--fullscreen', '-f', action='store_true', 
+                        help='Start the application in fullscreen mode')
+    parser.add_argument('--video', '-v', type=str, metavar='PATH',
+                        help='Path to the video file to play')
+    args = parser.parse_args()
+    
     app = QGuiApplication(sys.argv)
     engine = QQmlApplicationEngine()
     
     # Create media event handler
     media_handler = MediaEventHandler()
+    
+    # Set the video file path (use command line argument if provided, otherwise default)
+    if args.video:
+        if os.path.exists(args.video):
+            video_path = os.path.abspath(args.video)
+            print(f"[Python] Using video file: {video_path}")
+        else:
+            print(f"[Python] Error: Video file not found: {args.video}")
+            sys.exit(1)
+    else:
+        # Use default video file
+        project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
+        video_path = os.path.join(project_root, "flowers.mp4")
+        if os.path.exists(video_path):
+            video_path = os.path.abspath(video_path)
+            print(f"[Python] Using default video file: {video_path}")
+        else:
+            print(f"[Python] Warning: Default video file not found at {video_path}")
+            video_path = ""
+    
+    # Make video path available to QML
+    from PySide6.QtCore import QUrl
+    engine.rootContext().setContextProperty("videoFilePath", QUrl.fromLocalFile(video_path).toString() if video_path else "")
     
     # Get the QML directory inside the package
     qml_dir = os.path.join(os.path.dirname(__file__), "qml")
@@ -108,6 +140,12 @@ def main():
     
     # Get the root object and find the MediaPlayer
     root_object = engine.rootObjects()[0]
+    
+    # Set fullscreen mode if requested
+    if args.fullscreen:
+        print("[Python] Starting in fullscreen mode...")
+        root_object.showFullScreen()
+    
     media_player = root_object.findChild(QMediaPlayer, "mediaPlayer")
     
     if media_player:

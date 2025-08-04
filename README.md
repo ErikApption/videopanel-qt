@@ -32,6 +32,8 @@ A Qt-based video panel application built with PySide6.
 - Prerequisites
   - pulseaudio
   - libpulse0
+  - ffmpeg
+  - libavcodec-extra
 
 ## Running the Application
 

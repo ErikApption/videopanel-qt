@@ -91,7 +91,7 @@ class MediaEventHandler:
                 self.media_player.play()
 
 def main():
-    os.environ["QT_MEDIA_BACKEND"] = "ffmpeg"
+    os.environ["QT_MEDIA_BACKEND"] = "gstreamer"
     # Parse command line arguments
     parser = argparse.ArgumentParser(description='Video Panel Qt Application')
     parser.add_argument('--fullscreen', '-f', action='store_true', 

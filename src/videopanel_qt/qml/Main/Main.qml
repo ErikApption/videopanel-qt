@@ -36,11 +36,6 @@ Window {
         
         // Event handlers moved to Python
     }
-
-    function setText() {
-        var i = Math.round(Math.random() * 3)
-        text.text = texts[i]
-    }
     
     function togglePlayback() {
         if (mediaPlayer.playbackState === MediaPlayer.PlayingState) {
@@ -152,18 +147,6 @@ Window {
                     default: return "Unknown"
                 }
             }
-        }
-
-        // Original text demo
-        Text {
-            id: text
-            text: "Hello World"
-            Layout.alignment: Qt.AlignHCenter
-        }
-        Button {
-            text: "Click me"
-            Layout.alignment: Qt.AlignHCenter
-            onClicked: setText()
         }
 
     }

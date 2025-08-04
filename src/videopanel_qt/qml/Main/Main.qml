@@ -9,8 +9,6 @@ Window {
     visible: true
     title: "Video Panel"
    
-    readonly property list<string> texts: ["Hallo Welt", "Hei maailma",
-                                           "Hola Mundo", "Привет мир"]
     property string currentVideo: Qt.resolvedUrl("../../../../flowers.mp4")
     
     // Update video source if provided from Python

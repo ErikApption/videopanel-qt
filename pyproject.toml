@@ -1,0 +1,19 @@
+[tool.poetry]
+name = "videopanel-qt"
+version = "0.1.0"
+description = "A Qt-based video panel application built with PySide6"
+authors = ["Erik <erik@apption.com>"]
+readme = "README.md"
+packages = [{include = "videopanel_qt", from = "src"}]
+
+[tool.poetry.scripts]
+start = "videopanel_qt.main:main"
+
+[tool.poetry.dependencies]
+python = ">=3.12,<3.14"
+pyside6 = "^6.9.1"
+
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"

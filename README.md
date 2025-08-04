@@ -29,6 +29,10 @@ A Qt-based video panel application built with PySide6.
    poetry install
    ```
 
+- Prerequisites
+  - pulseaudio
+  - libpulse0
+
 ## Running the Application
 
 ### Using Poetry (Recommended)

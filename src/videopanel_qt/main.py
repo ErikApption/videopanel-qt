@@ -17,6 +17,31 @@ class MediaEventHandler:
             media_player.errorOccurred.connect(self.on_error_occurred)
             media_player.mediaStatusChanged.connect(self.on_media_status_changed)
     
+    def play_video(self):
+        """Start video playback"""
+        if self.media_player:
+            self.media_player.play()
+            print("[Python] Playback started manually")
+    
+    def pause_video(self):
+        """Pause video playback"""
+        if self.media_player:
+            self.media_player.pause()
+            print("[Python] Playback paused manually")
+    
+    def stop_video(self):
+        """Stop video playback"""
+        if self.media_player:
+            self.media_player.stop()
+            print("[Python] Playback stopped manually")
+    
+    def load_video(self, video_path):
+        """Load a new video file"""
+        if self.media_player:
+            from PySide6.QtCore import QUrl
+            self.media_player.setSource(QUrl.fromLocalFile(video_path))
+            print(f"[Python] Loading video: {video_path}")
+    
     def on_error_occurred(self, error, error_string):
         """Handle media player errors"""
         print(f"[Python] Media error occurred: {error} - {error_string}")
@@ -50,10 +75,19 @@ class MediaEventHandler:
         # You can add custom logic for different statuses
         if status == QMediaPlayer.MediaStatus.LoadedMedia:
             print("[Python] Media loaded successfully and ready to play")
+            # Automatically start playback when media is loaded
+            if self.media_player:
+                print("[Python] Starting automatic playback...")
+                self.media_player.play()
         elif status == QMediaPlayer.MediaStatus.InvalidMedia:
             print("[Python] Invalid media - check the file format and integrity")
         elif status == QMediaPlayer.MediaStatus.EndOfMedia:
             print("[Python] Playback finished - media reached the end")
+            # Optionally restart playback or load next video
+            if self.media_player:
+                print("[Python] Restarting playback from beginning...")
+                self.media_player.setPosition(0)
+                self.media_player.play()
 
 def main():
     app = QGuiApplication(sys.argv)
@@ -79,6 +113,23 @@ def main():
     if media_player:
         print("[Python] Found MediaPlayer, connecting event handlers...")
         media_handler.connect_media_player(media_player)
+        
+        # Example: You can programmatically control the video player
+        # Uncomment these lines to see different behaviors:
+        
+        # Load a different video after a delay
+        # from PySide6.QtCore import QTimer, QUrl
+        # def load_waterdrop():
+        #     project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
+        #     waterdrop_path = os.path.join(project_root, "waterdrop.mp4")
+        #     if os.path.exists(waterdrop_path):
+        #         media_player.setSource(QUrl.fromLocalFile(waterdrop_path))
+        #         print(f"[Python] Switched to waterdrop.mp4")
+        #     else:
+        #         print(f"[Python] waterdrop.mp4 not found at {waterdrop_path}")
+        # 
+        # QTimer.singleShot(15000, load_waterdrop)  # Switch after 15 seconds
+        
     else:
         print("[Python] Warning: MediaPlayer not found!")
     

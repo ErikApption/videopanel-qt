@@ -12,6 +12,18 @@ Window {
     readonly property list<string> texts: ["Hallo Welt", "Hei maailma",
                                            "Hola Mundo", "Привет мир"]
     property string currentVideo: Qt.resolvedUrl("../../../../flowers.mp4")
+    
+    // Timer to update time display during playback
+    Timer {
+        id: timeUpdateTimer
+        interval: 1000  // Update every second
+        running: mediaPlayer.playbackState === MediaPlayer.PlayingState
+        repeat: true
+        onTriggered: {
+            // This will trigger re-evaluation of time bindings
+            // No explicit action needed, just forces UI updates
+        }
+    }
 
     MediaPlayer {
         id: mediaPlayer
@@ -37,6 +49,33 @@ Window {
             mediaPlayer.play()
         }
     }
+    
+    function getPlaybackStatusText() {
+        switch(mediaPlayer.playbackState) {
+            case MediaPlayer.PlayingState: return "▶ Playing"
+            case MediaPlayer.PausedState: return "⏸ Paused"
+            case MediaPlayer.StoppedState: return "⏹ Stopped"
+            default: return "⏹ Ready"
+        }
+    }
+    
+    function getTimeInfo() {
+        var position = mediaPlayer.position
+        var duration = mediaPlayer.duration
+        
+        function formatTime(ms) {
+            var seconds = Math.floor(ms / 1000)
+            var minutes = Math.floor(seconds / 60)
+            seconds = seconds % 60
+            return minutes + ":" + (seconds < 10 ? "0" : "") + seconds
+        }
+        
+        if (duration > 0) {
+            return formatTime(position) + " / " + formatTime(duration)
+        } else {
+            return "Duration unknown"
+        }
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -48,6 +87,54 @@ Window {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 300
+            
+            // Top overlay box
+            Rectangle {
+                id: topOverlay
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: 60
+                color: "#80000000"  // Semi-transparent black (50% opacity)
+                
+                Text {
+                    anchors.centerIn: parent
+                    text: "Video Player - " + (mediaPlayer.source.toString().split('/').pop() || "No media")
+                    color: "white"
+                    font.pixelSize: 16
+                    font.bold: true
+                }
+            }
+            
+            // Bottom overlay box
+            Rectangle {
+                id: bottomOverlay
+                anchors.bottom: parent.bottom
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: 80
+                color: "#80000000"  // Semi-transparent black (50% opacity)
+                
+                Column {
+                    anchors.centerIn: parent
+                    spacing: 5
+                    
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: getPlaybackStatusText()
+                        color: "white"
+                        font.pixelSize: 14
+                        font.bold: true
+                    }
+                    
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: getTimeInfo()
+                        color: "#cccccc"
+                        font.pixelSize: 12
+                    }
+                }
+            }
         }
 
         // Status information
@@ -63,38 +150,6 @@ Window {
                     case MediaPlayer.PausedState: return "Paused"
                     case MediaPlayer.StoppedState: return "Stopped"
                     default: return "Unknown"
-                }
-            }
-        }
-
-        // Control panel
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.alignment: Qt.AlignHCenter
-            
-            Button {
-                text: mediaPlayer.playbackState === MediaPlayer.PlayingState ? "Pause" : "Play"
-                onClicked: togglePlayback()
-            }
-            
-            Button {
-                text: "Stop"
-                onClicked: mediaPlayer.stop()
-            }
-            
-            Button {
-                text: "Load flowers.mp4"
-                onClicked: {
-                    mediaPlayer.source = Qt.resolvedUrl("../../../../flowers.mp4")
-                    currentVideo = Qt.resolvedUrl("../../../../flowers.mp4")
-                }
-            }
-            
-            Button {
-                text: "Load waterdrop.mp4"
-                onClicked: {
-                    mediaPlayer.source = Qt.resolvedUrl("../../../../waterdrop.mp4")
-                    currentVideo = Qt.resolvedUrl("../../../../waterdrop.mp4")
                 }
             }
         }

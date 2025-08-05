@@ -1,0 +1,170 @@
+"""
+Configuration models for loading YAML configuration files.
+"""
+from dataclasses import dataclass
+from typing import List, Optional, Union
+import yaml
+from pathlib import Path
+
+
+@dataclass
+class HomeAssistantConfig:
+    """Configuration for Home Assistant connection."""
+    instance: str
+    api_key: str
+
+    @classmethod
+    def from_dict(cls, data: dict) -> 'HomeAssistantConfig':
+        """Create HomeAssistantConfig from dictionary."""
+        ha_data = data.get('HomeAssistant', {})
+        return cls(
+            instance=ha_data.get('Instance', ''),
+            api_key=ha_data.get('ApiKey', '')
+        )
+
+
+@dataclass
+class AppSettings:
+    """Application settings configuration."""
+    home_assistant: HomeAssistantConfig
+
+    @classmethod
+    def load_from_yaml(cls, file_path: Union[str, Path]) -> 'AppSettings':
+        """Load app settings from YAML file."""
+        with open(file_path, 'r', encoding='utf-8') as file:
+            data = yaml.safe_load(file)
+        
+        return cls(
+            home_assistant=HomeAssistantConfig.from_dict(data)
+        )
+
+
+@dataclass
+class URLRotationItem:
+    """Configuration for URL rotation item."""
+    duration_seconds: int
+    url: Optional[str] = None
+
+    @classmethod
+    def from_dict(cls, data: dict) -> 'URLRotationItem':
+        """Create URLRotationItem from dictionary."""
+        return cls(
+            duration_seconds=data.get('DurationSeconds', 0),
+            url=data.get('URL')
+        )
+
+
+@dataclass
+class LayoutItem:
+    """Configuration for a layout item."""
+    entities: Optional[List[str]] = None
+    format: Optional[str] = None
+    item_provider: Optional[str] = None
+
+    @classmethod
+    def from_dict(cls, data: dict) -> 'LayoutItem':
+        """Create LayoutItem from dictionary."""
+        return cls(
+            entities=data.get('Entities'),
+            format=data.get('Format'),
+            item_provider=data.get('ItemProvider')
+        )
+
+
+@dataclass
+class Layout:
+    """Configuration for a layout position."""
+    position: str
+    items: List[LayoutItem]
+    text_size: Optional[int] = None
+
+    @classmethod
+    def from_dict(cls, data: dict) -> 'Layout':
+        """Create Layout from dictionary."""
+        items_data = data.get('Items', [])
+        items = [LayoutItem.from_dict(item) for item in items_data]
+        
+        return cls(
+            position=data.get('Position', ''),
+            items=items,
+            text_size=data.get('TextSize')
+        )
+
+
+@dataclass
+class LayoutConfig:
+    """Main layout configuration."""
+    layout_timer_seconds: int
+    url_rotation: List[URLRotationItem]
+    layouts: List[Layout]
+
+    @classmethod
+    def load_from_yaml(cls, file_path: Union[str, Path]) -> 'LayoutConfig':
+        """Load layout configuration from YAML file."""
+        with open(file_path, 'r', encoding='utf-8') as file:
+            data = yaml.safe_load(file)
+        
+        # Parse URL rotation
+        url_rotation_data = data.get('URLRotation', [])
+        url_rotation = [URLRotationItem.from_dict(item) for item in url_rotation_data]
+        
+        # Parse layouts
+        layouts_data = data.get('Layouts', [])
+        layouts = [Layout.from_dict(layout) for layout in layouts_data]
+        
+        return cls(
+            layout_timer_seconds=data.get('LayoutTimerSeconds', 0),
+            url_rotation=url_rotation,
+            layouts=layouts
+        )
+
+
+class ConfigLoader:
+    """Utility class for loading all configuration files."""
+    
+    def __init__(self, config_dir: Union[str, Path] = '.'):
+        """Initialize with configuration directory path."""
+        self.config_dir = Path(config_dir)
+    
+    def load_app_settings(self, filename: str = 'appsettings.secrets.yaml') -> AppSettings:
+        """Load application settings."""
+        file_path = self.config_dir / filename
+        return AppSettings.load_from_yaml(file_path)
+    
+    def load_layout_config(self, filename: str = 'layout.yaml') -> LayoutConfig:
+        """Load layout configuration."""
+        file_path = self.config_dir / filename
+        return LayoutConfig.load_from_yaml(file_path)
+    
+    def load_all(self) -> tuple[AppSettings, LayoutConfig]:
+        """Load all configuration files."""
+        return (
+            self.load_app_settings(),
+            self.load_layout_config()
+        )
+
+
+# Example usage
+if __name__ == "__main__":
+    # Load configurations
+    loader = ConfigLoader()
+    
+    try:
+        app_settings = loader.load_app_settings()
+        layout_config = loader.load_layout_config()
+        
+        print("App Settings loaded successfully:")
+        print(f"  Home Assistant Instance: {app_settings.home_assistant.instance}")
+        print(f"  API Key: {app_settings.home_assistant.api_key[:20]}...")
+        
+        print(f"\nLayout Config loaded successfully:")
+        print(f"  Timer: {layout_config.layout_timer_seconds} seconds")
+        print(f"  URL Rotation items: {len(layout_config.url_rotation)}")
+        print(f"  Layout positions: {len(layout_config.layouts)}")
+        
+        # Print layout positions
+        for layout in layout_config.layouts:
+            print(f"    - {layout.position}: {len(layout.items)} items")
+            
+    except Exception as e:
+        print(f"Error loading configuration: {e}")

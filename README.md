@@ -34,6 +34,9 @@ A Qt-based video panel application built with PySide6.
   - libpulse0
   - ffmpeg
   - libavcodec-extra
+  - gstreamer1.0-plugins-bad
+  - gstreamer1.0-plugins-good
+
 
 ## Running the Application
 

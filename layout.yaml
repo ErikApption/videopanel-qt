@@ -1,0 +1,47 @@
+LayoutTimerSeconds: 10
+URLRotation:
+  - URL: "https://www.windy.com/-Rain-thunder-rain?rain,45.430,-75.522,11"
+    DurationSeconds: 10
+  - DurationSeconds: 20
+
+Layouts:
+  - Position: "BottomCenter"
+    Items:
+      - Entities: ["sensor.min_temperature_24hrs"]
+        Format: "{0:0.0} {0:unit}"
+      - Entities: ["binary_sensor.garage_door_opening"]
+        Format: "{0}"
+      - Entities: ["sensor.uv_level"]
+        Format: "{0}"
+  
+  - Position: "TopRight"
+    Items:
+      - ItemProvider: "Time"
+  
+  - Position: "BottomLeft"
+    Items:
+      - ItemProvider: "Debug"
+      - ItemProvider: "Video"
+      - ItemProvider: "Playlist"
+      - Entities: ["sun.sun.attribute.next_setting"]
+        Format: "{0:hh:mm tt}"
+  
+  - Position: "BottomRight"
+    Items:
+      - Entities: ["sensor.bedroom_bmp390_2", "sensor.pressure_trend"]
+        Format: "{0:0.0} {0:unit} - {1}"
+      - Entities: ["sensor.pool_temperature"]
+        Format: "{0:0.0} {0:unit}"
+      - Entities: ["sensor.hottub_temperature"]
+        Format: "{0:0.0} {0:unit}"
+  
+  - Position: "TopLeft"
+    Items:
+      - Entities: ["sensor.garden_temperature"]
+        Format: "{0:0.0} {0:unit}"
+  
+  - Position: "TopCenter"
+    TextSize: 3
+    Items:
+      - Entities: ["sensor.siriusxm_artist", "sensor.siriusxm_track"]
+        Format: "{0} - {1}"

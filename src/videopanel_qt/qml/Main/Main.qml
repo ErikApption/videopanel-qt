@@ -4,12 +4,14 @@ import QtQuick.Layouts
 import QtMultimedia
 
 Window {
+    id: mainWindow
     width: 800
     height: 600
     visible: true
     title: "Video Panel"
    
     property string currentVideo: Qt.resolvedUrl("../../../../flowers.mp4")
+    property bool isFullScreen: visibility === Window.FullScreen
     
     // Update video source if provided from Python
     Component.onCompleted: {
@@ -80,7 +82,7 @@ Window {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 10
+        anchors.margins: 0
 
         // Video player area
         VideoOutput {
@@ -144,6 +146,7 @@ Window {
             Layout.alignment: Qt.AlignHCenter
             wrapMode: Text.WordWrap
             Layout.fillWidth: true
+            visible: !mainWindow.isFullScreen  // Hide when in fullscreen mode
             
             function getStatusText() {
                 switch(mediaPlayer.playbackState) {

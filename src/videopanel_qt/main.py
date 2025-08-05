@@ -1,9 +1,12 @@
 import sys
 import os
 import argparse
+import signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtMultimedia import QMediaPlayer
+from PySide6.QtCore import QTimer
+from src.videopanel_qt.config_models_pydantic import ConfigLoader
 
 class MediaEventHandler:
     """Handles media player events from QML"""
@@ -90,8 +93,20 @@ class MediaEventHandler:
                 self.media_player.setPosition(0)
                 self.media_player.play()
 
+def signal_handler(signum, frame):
+    """Handle Ctrl+C signal to gracefully close the application"""
+    print("\n[Python] Ctrl+C received, closing application...")
+    QGuiApplication.quit()
+
 def main():
+
+    loader = ConfigLoader()
+    app_settings, layout_config = loader.load_all()  # Validates automatically    
     os.environ["QT_MEDIA_BACKEND"] = "gstreamer"
+    
+    # Set up signal handler for Ctrl+C
+    signal.signal(signal.SIGINT, signal_handler)
+    
     # Parse command line arguments
     parser = argparse.ArgumentParser(description='Video Panel Qt Application')
     parser.add_argument('--fullscreen', '-f', action='store_true', 
@@ -102,6 +117,12 @@ def main():
     
     app = QGuiApplication(sys.argv)
     engine = QQmlApplicationEngine()
+    
+    # Set up a timer to allow Python signal processing
+    # This allows Ctrl+C to be handled properly in Qt applications
+    timer = QTimer()
+    timer.start(500)  # Wake up every 500ms to process Python signals
+    timer.timeout.connect(lambda: None)  # Do nothing, just wake up
     
     # Create media event handler
     media_handler = MediaEventHandler()

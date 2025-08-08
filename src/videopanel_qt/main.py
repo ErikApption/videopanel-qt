@@ -2,17 +2,65 @@ import sys
 import os
 import argparse
 import signal
+import asyncio
+import logging
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtMultimedia import QMediaPlayer
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QTimer, QUrl
 from src.videopanel_qt.config_models_pydantic import ConfigLoader
+from src.videopanel_qt.playlist_manager import PlaylistManager, VideoItem, HomeAssistantService
 
 class MediaEventHandler:
     """Handles media player events from QML"""
     
     def __init__(self):
         self.media_player = None
+        self.playlist_manager = None
+        self.current_playlist_items = []
+        self.current_video_index = 0
+        self.logger = logging.getLogger(__name__)
+    
+    def set_playlist_manager(self, playlist_manager: PlaylistManager):
+        """Set the playlist manager for this handler."""
+        self.playlist_manager = playlist_manager
+        # Set up callback for new playlists
+        playlist_manager.on_new_playlist(self.on_new_playlist)
+    
+    def on_new_playlist(self, items: list[VideoItem]):
+        """Handle new playlist activation."""
+        self.current_playlist_items = items
+        self.current_video_index = 0
+        self.logger.info(f"New playlist activated with {len(items)} items")
+        
+        # Load the first video if available
+        if items and self.media_player:
+            self.load_video_item(items[0])
+    
+    def load_video_item(self, video_item: VideoItem):
+        """Load a video item into the media player."""
+        if self.media_player and video_item:
+            if video_item.is_file():
+                video_path = video_item.local_path or video_item.video_uri
+                self.media_player.setSource(QUrl.fromLocalFile(video_path))
+                self.logger.info(f"Loading video: {video_item.get_title()} ({video_path})")
+            else:
+                self.media_player.setSource(QUrl(video_item.video_uri))
+                self.logger.info(f"Loading video URL: {video_item.get_title()} ({video_item.video_uri})")
+    
+    def next_video(self):
+        """Move to the next video in the current playlist."""
+        if self.current_playlist_items:
+            self.current_video_index = (self.current_video_index + 1) % len(self.current_playlist_items)
+            next_item = self.current_playlist_items[self.current_video_index]
+            self.load_video_item(next_item)
+    
+    def previous_video(self):
+        """Move to the previous video in the current playlist."""
+        if self.current_playlist_items:
+            self.current_video_index = (self.current_video_index - 1) % len(self.current_playlist_items)
+            prev_item = self.current_playlist_items[self.current_video_index]
+            self.load_video_item(prev_item)
     
     def connect_media_player(self, media_player):
         """Connect to the media player signals"""
@@ -87,11 +135,15 @@ class MediaEventHandler:
             print("[Python] Invalid media - check the file format and integrity")
         elif status == QMediaPlayer.MediaStatus.EndOfMedia:
             print("[Python] Playback finished - media reached the end")
-            # Optionally restart playback or load next video
-            if self.media_player:
-                print("[Python] Restarting playback from beginning...")
-                self.media_player.setPosition(0)
-                self.media_player.play()
+            # Move to next video in playlist
+            if self.current_playlist_items:
+                self.next_video()
+            else:
+                # Optionally restart current video if no playlist
+                if self.media_player:
+                    print("[Python] Restarting playback from beginning...")
+                    self.media_player.setPosition(0)
+                    self.media_player.play()
 
 def signal_handler(signum, frame):
     """Handle Ctrl+C signal to gracefully close the application"""
@@ -99,6 +151,12 @@ def signal_handler(signum, frame):
     QGuiApplication.quit()
 
 def main():
+    # Set up logging
+    logging.basicConfig(
+        level=logging.INFO,
+        format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+    )
+    logger = logging.getLogger(__name__)
 
     loader = ConfigLoader()
     app_settings, layout_config = loader.load_all()  # Validates automatically    
@@ -113,6 +171,8 @@ def main():
                         help='Start the application in fullscreen mode')
     parser.add_argument('--video', '-v', type=str, metavar='PATH',
                         help='Path to the video file to play')
+    parser.add_argument('--playlist', '-p', type=str, metavar='PATH',
+                        help='Path to the playlist JSON file')
     args = parser.parse_args()
     
     app = QGuiApplication(sys.argv)
@@ -127,7 +187,33 @@ def main():
     # Create media event handler
     media_handler = MediaEventHandler()
     
-    # Set the video file path (use command line argument if provided, otherwise default)
+    # Initialize PlaylistManager
+    playlist_config = {
+        "Playlist": args.playlist or "playlist.json"
+    }
+    home_assistant_service = HomeAssistantService()
+    playlist_manager = PlaylistManager(
+        configuration=playlist_config,
+        home_assistant_service=home_assistant_service,
+        base_directory="."
+    )
+    
+    # Connect playlist manager to media handler
+    media_handler.set_playlist_manager(playlist_manager)
+    
+    # Initialize playlist manager asynchronously
+    async def init_playlist_manager():
+        try:
+            await playlist_manager.initialize()
+            logger.info("PlaylistManager initialized successfully")
+        except Exception as e:
+            logger.error(f"Failed to initialize PlaylistManager: {e}")
+    
+    # Run playlist initialization
+    asyncio.create_task(init_playlist_manager())
+    
+    # Set the video file path (use command line argument if provided, otherwise use playlist)
+    video_path = ""
     if args.video:
         if os.path.exists(args.video):
             video_path = os.path.abspath(args.video)
@@ -136,18 +222,16 @@ def main():
             print(f"[Python] Error: Video file not found: {args.video}")
             sys.exit(1)
     else:
-        # Use default video file
+        # Use default video file if no playlist is active yet
         project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-        video_path = os.path.join(project_root, "flowers.mp4")
-        if os.path.exists(video_path):
-            video_path = os.path.abspath(video_path)
+        default_video = os.path.join(project_root, "flowers.mp4")
+        if os.path.exists(default_video):
+            video_path = os.path.abspath(default_video)
             print(f"[Python] Using default video file: {video_path}")
         else:
-            print(f"[Python] Warning: Default video file not found at {video_path}")
-            video_path = ""
+            print(f"[Python] Warning: Default video file not found at {default_video}")
     
     # Make video path available to QML
-    from PySide6.QtCore import QUrl
     engine.rootContext().setContextProperty("videoFilePath", QUrl.fromLocalFile(video_path).toString() if video_path else "")
     
     # Get the QML directory inside the package

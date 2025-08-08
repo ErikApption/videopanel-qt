@@ -1,0 +1,603 @@
+"""
+Python implementation of PlaylistManager for the VideoPanel Qt application.
+This class manages video playlists with scheduling and sunrise/sunset timing support.
+"""
+
+import json
+import re
+import asyncio
+import logging
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import List, Optional, Callable, Dict, Any, Tuple
+from dataclasses import dataclass, field
+from urllib.parse import urlparse
+import random
+import threading
+from copy import deepcopy
+
+from .exceptions import InvalidConfigurationException
+
+# Configure logging
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class VideoItem:
+    """Represents a video item in the playlist."""
+    video_uri: str
+    title: Optional[str] = None
+    
+    def get_title(self) -> str:
+        """Get the title of the video item."""
+        if self.title:
+            return self.title
+        # Extract filename from URI if no title provided
+        if self.is_file():
+            return Path(self.video_uri).name
+        return self.video_uri
+    
+    def is_file(self) -> bool:
+        """Check if the video URI is a local file."""
+        parsed = urlparse(self.video_uri)
+        return parsed.scheme in ('', 'file') or Path(self.video_uri).exists()
+    
+    @property
+    def local_path(self) -> Optional[str]:
+        """Get the local file path if this is a file URI."""
+        if self.is_file():
+            parsed = urlparse(self.video_uri)
+            if parsed.scheme == 'file':
+                return parsed.path
+            return self.video_uri
+        return None
+
+
+@dataclass
+class VideoPlaylist:
+    """Represents a video playlist with scheduling information."""
+    name: str
+    start_time: str
+    not_before: Optional[str] = None
+    not_after: Optional[str] = None
+    video_items: List[VideoItem] = field(default_factory=list)
+    current_file_path: Optional[str] = None
+    
+    # Calculated fields for scheduling
+    actual_start_time: Optional[datetime] = None
+    actual_min: Optional[datetime] = None
+    actual_max: Optional[datetime] = None
+    
+    def get_video_uris(self) -> List[VideoItem]:
+        """Get all video items in this playlist."""
+        return self.video_items.copy()
+    
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'VideoPlaylist':
+        """Create VideoPlaylist from dictionary data."""
+        video_items = []
+        if 'VideoItems' in data:
+            for item_data in data['VideoItems']:
+                if isinstance(item_data, str):
+                    video_items.append(VideoItem(video_uri=item_data))
+                elif isinstance(item_data, dict):
+                    video_items.append(VideoItem(
+                        video_uri=item_data.get('VideoUri', ''),
+                        title=item_data.get('Title')
+                    ))
+        
+        return cls(
+            name=data.get('Name', ''),
+            start_time=data.get('StartTime', ''),
+            not_before=data.get('NotBefore'),
+            not_after=data.get('NotAfter'),
+            video_items=video_items
+        )
+
+
+@dataclass
+class PlaylistSchedule:
+    """Contains the playlist template and calculated schedule."""
+    template: List[VideoPlaylist] = field(default_factory=list)
+    schedule: List[VideoPlaylist] = field(default_factory=list)
+
+
+class HomeAssistantService:
+    """Mock Home Assistant service for sunrise/sunset calculations."""
+    
+    def calculate_sunrise_and_sunset(self, date: datetime) -> Tuple[datetime, datetime]:
+        """
+        Calculate sunrise and sunset times for a given date.
+        This is a simplified implementation - in real usage, you'd integrate with
+        Home Assistant API or use an astronomy library like astral.
+        """
+        # Mock times - in real implementation, use Home Assistant API or astral library
+        sunrise = datetime.combine(date.date(), datetime.min.time().replace(hour=6, minute=30))
+        sunset = datetime.combine(date.date(), datetime.min.time().replace(hour=18, minute=30))
+        
+        # Add timezone info
+        sunrise = sunrise.replace(tzinfo=timezone.utc)
+        sunset = sunset.replace(tzinfo=timezone.utc)
+        
+        logger.debug(f"Calculated sunrise: {sunrise}, sunset: {sunset} for date: {date}")
+        return sunrise, sunset
+
+
+class PlaylistManager:
+    """
+    Manages video playlists with scheduling and automatic playlist switching.
+    
+    This is the Python equivalent of the C# PlaylistManager class.
+    """
+    
+    SUNSET_REGEX = re.compile(r'^sunset([+-]\d{2}:\d{2}:\d{2})?$', re.IGNORECASE)
+    SUNRISE_REGEX = re.compile(r'^sunrise([+-]\d{2}:\d{2}:\d{2})?$', re.IGNORECASE)
+    
+    def __init__(self, configuration: Dict[str, Any], home_assistant_service: HomeAssistantService, 
+                 base_directory: str = "."):
+        """
+        Initialize the PlaylistManager.
+        
+        Args:
+            configuration: Configuration dictionary
+            home_assistant_service: Service for sunrise/sunset calculations
+            base_directory: Base directory for relative paths
+        """
+        self.configuration = configuration
+        self.home_assistant_service = home_assistant_service
+        self.base_directory = Path(base_directory).resolve()
+        
+        self.current_playlist: Optional[VideoPlaylist] = None
+        self._next_playlist: Optional[VideoPlaylist] = None
+        self._timer: Optional[threading.Timer] = None
+        self._new_playlist_action: Optional[Callable[[List[VideoItem]], None]] = None
+        self.playlist_schedule: Optional[PlaylistSchedule] = None
+        self.current_playlist_items: List[VideoItem] = []
+        self.playlist_path: str = ""
+    
+    @property
+    def playlist_schedule_prop(self) -> Optional[PlaylistSchedule]:
+        """Get the current playlist schedule."""
+        return self.playlist_schedule
+    
+    def on_new_playlist(self, action: Callable[[List[VideoItem]], None]) -> None:
+        """
+        Set the callback function to be called when a new playlist becomes active.
+        
+        Args:
+            action: Callback function that receives the new playlist items
+        """
+        self._new_playlist_action = action
+    
+    def get_current_playlist_items(self) -> Optional[List[VideoItem]]:
+        """
+        Get the current playlist items, shuffled.
+        
+        Returns:
+            List of shuffled video items or None if no current playlist
+        """
+        if self.current_playlist is None:
+            return None
+        
+        self.current_playlist_items = self.current_playlist.get_video_uris()
+        # Shuffle the list
+        random.shuffle(self.current_playlist_items)
+        return self.current_playlist_items
+    
+    def get_playlist_item_title(self, index: int) -> str:
+        """
+        Get the title of a playlist item by index.
+        
+        Args:
+            index: Index of the playlist item
+            
+        Returns:
+            Title of the playlist item or error message
+        """
+        if self.current_playlist is None or not self.current_playlist_items:
+            return "No current playlist available"
+        
+        if index >= len(self.current_playlist_items):
+            return "Invalid playlist status"
+        
+        return self.current_playlist_items[index].get_title()
+    
+    async def initialize(self) -> None:
+        """
+        Initialize the playlist manager by loading the playlist file.
+        
+        Raises:
+            InvalidConfigurationException: If playlist file is not found
+        """
+        playlist_file = self.configuration.get("Playlist", "playlist.json")
+        
+        # Check if file path is absolute
+        if not Path(playlist_file).is_absolute():
+            # In Python, we'll use the base directory instead of Program.GetAppFolder()
+            playlist_file = self.base_directory / playlist_file
+        
+        self.playlist_path = str(Path(playlist_file).resolve())
+        
+        if not Path(playlist_file).exists():
+            raise InvalidConfigurationException(f"Playlist file {Path(playlist_file).resolve()} not found")
+        
+        await self.generate_schedule_from_file(str(playlist_file))
+    
+    async def generate_schedule_from_file(self, file_path: str, schedule_time: Optional[datetime] = None) -> None:
+        """
+        Generate playlist schedule from a JSON file.
+        
+        Args:
+            file_path: Path to the playlist JSON file
+            schedule_time: Optional time to use for scheduling (defaults to now)
+            
+        Raises:
+            Exception: If the playlist file cannot be read or parsed
+        """
+        try:
+            with open(file_path, 'r', encoding='utf-8') as file:
+                json_data = file.read()
+            
+            # Deserialize the JSON file
+            playlist_data = json.loads(json_data)
+            
+            if playlist_data is None:
+                raise Exception(f"Cannot read playlist {file_path}")
+            
+            playlist_items = []
+            for item_data in playlist_data:
+                playlist = VideoPlaylist.from_dict(item_data)
+                playlist.current_file_path = str(Path(file_path).resolve())
+                playlist_items.append(playlist)
+            
+            self.playlist_schedule = PlaylistSchedule(template=playlist_items)
+            self._validate_playlist_items()
+            self.playlist_schedule.schedule = self._make_schedule(schedule_time)
+            
+        except json.JSONDecodeError as e:
+            raise Exception(f"Invalid JSON in playlist file {file_path}: {e}")
+        except Exception as e:
+            logger.error(f"Error generating schedule from file {file_path}: {e}")
+            raise
+    
+    def _validate_playlist_items(self) -> None:
+        """
+        Validate that all video files in the playlists exist.
+        
+        Raises:
+            FileNotFoundError: If a video file is not found
+        """
+        if not self.playlist_schedule:
+            return
+        
+        for sub_playlist in self.playlist_schedule.template:
+            for video_item in sub_playlist.get_video_uris():
+                if video_item.is_file():
+                    local_path = video_item.local_path
+                    if local_path:
+                        # Check if path is relative, if so, make it relative to base directory
+                        if not Path(local_path).is_absolute():
+                            local_path = str(self.base_directory / local_path)
+                        
+                        if not Path(local_path).exists():
+                            raise FileNotFoundError(
+                                f"Playlist: {sub_playlist.name} - File {local_path} not found"
+                            )
+    
+    def _make_schedule_internal(self) -> None:
+        """Internal timer callback to recalculate schedule."""
+        self._make_schedule(None)
+    
+    def _make_schedule(self, schedule_time: Optional[datetime] = None) -> List[VideoPlaylist]:
+        """
+        Calculate the current schedule and set up the next playlist timer.
+        
+        Args:
+            schedule_time: Optional time to use for scheduling (defaults to now)
+            
+        Returns:
+            List of calculated playlists with actual start times
+        """
+        now = schedule_time or datetime.now(timezone.utc)
+        logger.info("Recalculating schedule")
+        
+        schedule = self._calculate_start_times()
+        ordered_playlists = sorted(schedule, key=lambda p: p.actual_start_time, reverse=True)
+        
+        # Find current playlist
+        self.current_playlist = None
+        for playlist in ordered_playlists:
+            if playlist.actual_start_time <= now:
+                self.current_playlist = playlist
+                break
+        
+        if self.current_playlist is None and ordered_playlists:
+            self.current_playlist = ordered_playlists[-1]
+        
+        # Notify about new playlist
+        if self.current_playlist is not None and self._new_playlist_action is not None:
+            current_items = self.get_current_playlist_items()
+            if current_items:
+                self._new_playlist_action(current_items)
+        
+        # Find next playlist
+        if self.current_playlist:
+            try:
+                current_index = ordered_playlists.index(self.current_playlist)
+                if current_index > 0:
+                    self._next_playlist = ordered_playlists[current_index - 1]
+                else:
+                    self._next_playlist = ordered_playlists[-1]
+            except ValueError:
+                self._next_playlist = None
+        
+        # Set up timer for next playlist
+        if self._next_playlist is not None:
+            # If next item is in the past, schedule it for next day
+            if self._next_playlist.actual_start_time - now < timedelta(0):
+                self._next_playlist.actual_start_time += timedelta(days=1)
+            
+            # Cancel existing timer
+            if self._timer:
+                self._timer.cancel()
+            
+            # Calculate delay until next playlist
+            delay = (self._next_playlist.actual_start_time - now).total_seconds()
+            if delay > 0:
+                self._timer = threading.Timer(delay, self._make_schedule_internal)
+                self._timer.start()
+                logger.info(f"Next playlist '{self._next_playlist.name}' scheduled in {delay} seconds")
+        
+        return schedule
+    
+    def _parse_hour(self, time_str: Optional[str], param_name: str, current_day: datetime) -> Optional[datetime]:
+        """
+        Parse a time string in HH:mm format and combine with current day.
+        
+        Args:
+            time_str: Time string to parse
+            param_name: Parameter name for error reporting
+            current_day: Current day to combine with time
+            
+        Returns:
+            Parsed datetime or None if time_str is None
+        """
+        if time_str is None:
+            return None
+        
+        try:
+            parsed_time = datetime.strptime(time_str, "%H:%M").time()
+            return datetime.combine(current_day.date(), parsed_time).replace(tzinfo=timezone.utc)
+        except ValueError as e:
+            logger.error(f"Error parsing time '{time_str}' for {param_name}: {e}")
+            return None
+    
+    def _calculate_start_times(self) -> List[VideoPlaylist]:
+        """
+        Calculate actual start times for all playlists over two days.
+        
+        Returns:
+            List of playlists with calculated start times
+        """
+        two_day_playlists = []
+        logger.debug("Calculating schedule")
+        
+        now = datetime.now()
+        d1 = (now - timedelta(days=1)).date()
+        d2 = now.date()
+        
+        if now.hour > 12:
+            d1 = (datetime.combine(d1, datetime.min.time()) + timedelta(days=1)).date()
+            d2 = (datetime.combine(d2, datetime.min.time()) + timedelta(days=1)).date()
+        
+        self._schedule_day(two_day_playlists, datetime.combine(d1, datetime.min.time()))
+        self._schedule_day(two_day_playlists, datetime.combine(d2, datetime.min.time()))
+        
+        for playlist in two_day_playlists:
+            logger.debug(f"Playlist {playlist.name} starts at {playlist.actual_start_time}")
+        
+        return two_day_playlists
+    
+    def _schedule_day(self, two_day_playlists: List[VideoPlaylist], current_day: datetime) -> None:
+        """
+        Schedule playlists for a specific day.
+        
+        Args:
+            two_day_playlists: List to append scheduled playlists to
+            current_day: Day to schedule for
+        """
+        if not self.playlist_schedule:
+            return
+        
+        sunrise, sunset = self.home_assistant_service.calculate_sunrise_and_sunset(current_day)
+        logger.debug(f"{current_day.date()} - Sunrise is {sunrise} - Sunset is {sunset}")
+        
+        for sub_playlist in self.playlist_schedule.template:
+            cloned_playlist = deepcopy(sub_playlist)
+            
+            # Set min/max times (note: not_after is max, not_before is min)
+            cloned_playlist.actual_min = self._parse_hour(
+                cloned_playlist.not_after, "not_after", current_day
+            ) or datetime.max.replace(tzinfo=timezone.utc)
+            
+            cloned_playlist.actual_max = self._parse_hour(
+                cloned_playlist.not_before, "not_before", current_day
+            ) or datetime.min.replace(tzinfo=timezone.utc)
+            
+            # Check for sunset/sunrise times
+            sunset_match = self.SUNSET_REGEX.match(cloned_playlist.start_time)
+            sunrise_match = self.SUNRISE_REGEX.match(cloned_playlist.start_time)
+            
+            if sunset_match:
+                cloned_playlist.actual_start_time = sunset
+                if sunset.date() > current_day.date():
+                    cloned_playlist.actual_start_time -= timedelta(days=1)
+                
+                # Apply offset if present
+                if sunset_match.group(1):
+                    offset_str = sunset_match.group(1)
+                    
+                    try:
+                        # Parse offset as [+/-]HH:MM:SS
+                        is_negative = offset_str.startswith('-')
+                        if offset_str.startswith('+') or offset_str.startswith('-'):
+                            offset_str = offset_str[1:]
+                        
+                        offset_parts = offset_str.split(':')
+                        hours = int(offset_parts[0])
+                        minutes = int(offset_parts[1])
+                        seconds = int(offset_parts[2]) if len(offset_parts) > 2 else 0
+                        offset = timedelta(hours=hours, minutes=minutes, seconds=seconds)
+                        
+                        if is_negative:
+                            cloned_playlist.actual_start_time -= offset
+                        else:
+                            cloned_playlist.actual_start_time += offset
+                    except (ValueError, IndexError) as e:
+                        logger.error(f"Error parsing sunset offset '{sunset_match.group(1)}': {e}")
+                
+                # Apply min/max constraints
+                if cloned_playlist.actual_start_time > cloned_playlist.actual_min:
+                    cloned_playlist.actual_start_time = cloned_playlist.actual_min
+                if cloned_playlist.actual_start_time < cloned_playlist.actual_max:
+                    cloned_playlist.actual_start_time = cloned_playlist.actual_max
+                
+                logger.debug(f"Playlist {cloned_playlist.name} starts at {cloned_playlist.actual_start_time}")
+            
+            elif sunrise_match:
+                cloned_playlist.actual_start_time = sunrise
+                if sunrise.date() > current_day.date():
+                    cloned_playlist.actual_start_time -= timedelta(days=1)
+                
+                # Apply offset if present
+                if sunrise_match.group(1):
+                    offset_str = sunrise_match.group(1)
+                    
+                    try:
+                        # Parse offset as [+/-]HH:MM:SS
+                        is_negative = offset_str.startswith('-')
+                        if offset_str.startswith('+') or offset_str.startswith('-'):
+                            offset_str = offset_str[1:]
+                        
+                        offset_parts = offset_str.split(':')
+                        hours = int(offset_parts[0])
+                        minutes = int(offset_parts[1])
+                        seconds = int(offset_parts[2]) if len(offset_parts) > 2 else 0
+                        offset = timedelta(hours=hours, minutes=minutes, seconds=seconds)
+                        
+                        if is_negative:
+                            cloned_playlist.actual_start_time -= offset
+                        else:
+                            cloned_playlist.actual_start_time += offset
+                    except (ValueError, IndexError) as e:
+                        logger.error(f"Error parsing sunrise offset '{sunrise_match.group(1)}': {e}")
+                
+                # Apply min/max constraints
+                if cloned_playlist.actual_start_time > cloned_playlist.actual_min:
+                    cloned_playlist.actual_start_time = cloned_playlist.actual_min
+                if cloned_playlist.actual_start_time < cloned_playlist.actual_max:
+                    cloned_playlist.actual_start_time = cloned_playlist.actual_max
+                
+                logger.debug(f"Playlist {cloned_playlist.name} starts at {cloned_playlist.actual_start_time}")
+            
+            else:
+                # Regular time format (HH:mm)
+                cloned_playlist.actual_start_time = self._parse_hour(
+                    cloned_playlist.start_time, "start_time", current_day
+                )
+                
+                if cloned_playlist.actual_start_time is None:
+                    raise ValueError("Start time is missing")
+                
+                logger.debug(f"Playlist {cloned_playlist.name} starts at {cloned_playlist.actual_start_time}")
+            
+            two_day_playlists.append(cloned_playlist)
+    
+    def get_playlist_path(self) -> str:
+        """Get the path to the current playlist file."""
+        return self.playlist_path
+    
+    def __del__(self):
+        """Cleanup when the PlaylistManager is destroyed."""
+        if self._timer:
+            self._timer.cancel()
+
+
+# Example usage and testing
+if __name__ == "__main__":
+    # Configure logging
+    logging.basicConfig(level=logging.DEBUG)
+    
+    # Example configuration
+    config = {
+        "Playlist": "example_playlist.json"
+    }
+    
+    # Example playlist JSON structure
+    example_playlist = [
+        {
+            "Name": "Morning Playlist",
+            "StartTime": "sunrise+01:00:00",
+            "NotBefore": "06:00",
+            "NotAfter": "12:00",
+            "VideoItems": [
+                {"VideoUri": "morning_video1.mp4", "Title": "Morning Video 1"},
+                {"VideoUri": "morning_video2.mp4", "Title": "Morning Video 2"}
+            ]
+        },
+        {
+            "Name": "Evening Playlist", 
+            "StartTime": "sunset-00:30:00",
+            "VideoItems": [
+                {"VideoUri": "evening_video1.mp4", "Title": "Evening Video 1"},
+                "evening_video2.mp4"  # Can also be just a string
+            ]
+        },
+        {
+            "Name": "Night Playlist",
+            "StartTime": "22:00",
+            "VideoItems": [
+                {"VideoUri": "night_video.mp4", "Title": "Night Video"}
+            ]
+        }
+    ]
+    
+    # Create example playlist file
+    with open("example_playlist.json", "w") as f:
+        json.dump(example_playlist, f, indent=2)
+    
+    # Initialize services
+    home_assistant_service = HomeAssistantService()
+    playlist_manager = PlaylistManager(config, home_assistant_service)
+    
+    # Set up callback for new playlists
+    def on_new_playlist(items: List[VideoItem]) -> None:
+        print(f"New playlist activated with {len(items)} items:")
+        for i, item in enumerate(items):
+            print(f"  {i+1}. {item.get_title()} ({item.video_uri})")
+    
+    playlist_manager.on_new_playlist(on_new_playlist)
+    
+    # Initialize and test
+    async def test_playlist_manager():
+        try:
+            await playlist_manager.initialize()
+            print("PlaylistManager initialized successfully!")
+            
+            # Get current playlist
+            current_items = playlist_manager.get_current_playlist_items()
+            if current_items:
+                print(f"\nCurrent playlist has {len(current_items)} items")
+                for i, item in enumerate(current_items):
+                    print(f"  {i}. {playlist_manager.get_playlist_item_title(i)}")
+            else:
+                print("No current playlist items")
+                
+        except Exception as e:
+            print(f"Error: {e}")
+    
+    # Run the test
+    asyncio.run(test_playlist_manager())
+    
+    # Cleanup
+    Path("example_playlist.json").unlink(missing_ok=True)

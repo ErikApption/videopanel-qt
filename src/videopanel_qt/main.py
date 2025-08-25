@@ -16,40 +16,6 @@ class UnixSignalWatcher(QObject):
     
     def __init__(self):
         super().__init__()
-        # self.setup_signal_handlers()
-    
-    def setup_signal_handlers(self):
-        """Set up signal handlers using the Unix signal approach"""
-        # Set up signal handlers
-        signal.signal(signal.SIGINT, self.signal_handler)
-        signal.signal(signal.SIGTERM, self.signal_handler)
-        
-        # Make sure signals are not ignored
-        signal.siginterrupt(signal.SIGINT, False)
-        signal.siginterrupt(signal.SIGTERM, False)
-        
-        # Set up a timer to process pending signals
-        self.timer = QTimer()
-        self.timer.timeout.connect(self.check_signals)
-        self.timer.start(50)  # Check every 50ms
-    
-    def signal_handler(self, signum, frame):
-        """Handle signals by setting a flag and letting Qt handle the rest"""
-        print(f"\n[Python] Received signal {signum}, shutting down...")
-        
-        # Use Qt's mechanisms to quit
-        QTimer.singleShot(0, self.quit_application)
-    
-    def check_signals(self):
-        """Process any pending signals - this keeps the signal processing active"""
-        pass  # Just having this timer running allows signals to be processed
-    
-    def quit_application(self):
-        """Quit the application gracefully"""
-        print("[Python] Quitting application...")
-        app = QGuiApplication.instance()        
-        sys.exit(app.exec())  # Ensures Python exits cleanly
-
 
 class MediaEventHandler:
     """Handles media player events from QML"""

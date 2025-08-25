@@ -4,6 +4,7 @@ This class manages video playlists with scheduling and sunrise/sunset timing sup
 """
 
 import json
+import yaml
 import re
 import asyncio
 import logging
@@ -76,15 +77,22 @@ class VideoPlaylist:
     def from_dict(cls, data: Dict[str, Any]) -> 'VideoPlaylist':
         """Create VideoPlaylist from dictionary data."""
         video_items = []
-        if 'VideoItems' in data:
-            for item_data in data['VideoItems']:
-                if isinstance(item_data, str):
-                    video_items.append(VideoItem(video_uri=item_data))
-                elif isinstance(item_data, dict):
-                    video_items.append(VideoItem(
-                        video_uri=item_data.get('VideoUri', ''),
-                        title=item_data.get('Title')
-                    ))
+        
+        # Handle VideoItems (JSON format) or Videos (YAML format)
+        video_data = data.get('VideoItems') or data.get('Videos', [])
+        for item_data in video_data:
+            if isinstance(item_data, str):
+                video_items.append(VideoItem(video_uri=item_data))
+            elif isinstance(item_data, dict):
+                video_items.append(VideoItem(
+                    video_uri=item_data.get('VideoUri', ''),
+                    title=item_data.get('Title')
+                ))
+        
+        # Handle M3U files (legacy format)
+        if 'M3U' in data:
+            # For M3U files, create a single VideoItem pointing to the M3U file
+            video_items.append(VideoItem(video_uri=data['M3U']))
         
         return cls(
             name=data.get('Name', ''),
@@ -225,10 +233,10 @@ class PlaylistManager:
     
     async def generate_schedule_from_file(self, file_path: str, schedule_time: Optional[datetime] = None) -> None:
         """
-        Generate playlist schedule from a JSON file.
+        Generate playlist schedule from a JSON or YAML file.
         
         Args:
-            file_path: Path to the playlist JSON file
+            file_path: Path to the playlist JSON or YAML file
             schedule_time: Optional time to use for scheduling (defaults to now)
             
         Raises:
@@ -236,10 +244,16 @@ class PlaylistManager:
         """
         try:
             with open(file_path, 'r', encoding='utf-8') as file:
-                json_data = file.read()
+                file_content = file.read()
             
-            # Deserialize the JSON file
-            playlist_data = json.loads(json_data)
+            # Determine file type and parse accordingly
+            file_path_obj = Path(file_path)
+            if file_path_obj.suffix.lower() in ['.yaml', '.yml']:
+                # Parse as YAML
+                playlist_data = yaml.safe_load(file_content)
+            else:
+                # Parse as JSON (default)
+                playlist_data = json.loads(file_content)
             
             if playlist_data is None:
                 raise Exception(f"Cannot read playlist {file_path}")
@@ -256,6 +270,8 @@ class PlaylistManager:
             
         except json.JSONDecodeError as e:
             raise Exception(f"Invalid JSON in playlist file {file_path}: {e}")
+        except yaml.YAMLError as e:
+            raise Exception(f"Invalid YAML in playlist file {file_path}: {e}")
         except Exception as e:
             logger.error(f"Error generating schedule from file {file_path}: {e}")
             raise

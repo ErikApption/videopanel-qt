@@ -4,6 +4,7 @@ Unit tests for the PlaylistManager class.
 
 import pytest
 import json
+import yaml
 import asyncio
 import tempfile
 import shutil
@@ -291,6 +292,190 @@ class TestPlaylistManager:
         assert manager.current_playlist is not None
     
     @pytest.mark.asyncio
+    async def test_initialize_success_yaml(self, temp_dir, sample_playlist_data, create_test_videos):
+        """Test successful initialization with YAML playlist file."""
+        # Create YAML playlist file
+        playlist_file = temp_dir / "test_playlist.yaml"
+        with open(playlist_file, 'w') as f:
+            yaml.dump(sample_playlist_data, f)
+        
+        config = {"Playlist": "test_playlist.yaml"}
+        home_assistant = HomeAssistantService()
+        manager = PlaylistManager(config, home_assistant, str(temp_dir))
+        
+        await manager.initialize()
+        
+        assert manager.playlist_schedule is not None
+        assert len(manager.playlist_schedule.template) == 4
+        assert manager.current_playlist is not None
+    
+    @pytest.mark.asyncio
+    async def test_generate_schedule_from_yaml_file(self, temp_dir, create_test_videos):
+        """Test generating schedule from YAML file."""
+        # Create test data for YAML
+        yaml_playlist_data = [
+            {
+                "Name": "Morning YAML Playlist",
+                "StartTime": "sunrise+01:00:00",
+                "NotBefore": "06:00",
+                "NotAfter": "12:00",
+                "VideoItems": [
+                    {"VideoUri": "morning1.mp4", "Title": "Morning Video 1"},
+                    {"VideoUri": "morning2.mp4", "Title": "Morning Video 2"}
+                ]
+            },
+            {
+                "Name": "Evening YAML Playlist",
+                "StartTime": "sunset-00:30:00",
+                "NotBefore": "17:00",
+                "VideoItems": [
+                    {"VideoUri": "evening.mp4", "Title": "Evening Video"}
+                ]
+            }
+        ]
+        
+        # Create YAML playlist file
+        playlist_file = temp_dir / "test_yaml_playlist.yaml"
+        with open(playlist_file, 'w') as f:
+            yaml.dump(yaml_playlist_data, f)
+        
+        config = {"Playlist": "test_yaml_playlist.yaml"}
+        home_assistant = HomeAssistantService()
+        manager = PlaylistManager(config, home_assistant, str(temp_dir))
+        
+        await manager.generate_schedule_from_file(str(playlist_file))
+        
+        assert manager.playlist_schedule is not None
+        assert len(manager.playlist_schedule.template) == 2
+        
+        # Check first playlist
+        first_playlist = manager.playlist_schedule.template[0]
+        assert first_playlist.name == "Morning YAML Playlist"
+        assert first_playlist.start_time == "sunrise+01:00:00"
+        assert first_playlist.not_before == "06:00"
+        assert first_playlist.not_after == "12:00"
+        assert len(first_playlist.video_items) == 2
+        assert first_playlist.video_items[0].video_uri == "morning1.mp4"
+        assert first_playlist.video_items[0].title == "Morning Video 1"
+        
+        # Check second playlist
+        second_playlist = manager.playlist_schedule.template[1]
+        assert second_playlist.name == "Evening YAML Playlist"
+        assert second_playlist.start_time == "sunset-00:30:00"
+        assert second_playlist.not_before == "17:00"
+        assert len(second_playlist.video_items) == 1
+        assert second_playlist.video_items[0].video_uri == "evening.mp4"
+        assert second_playlist.video_items[0].title == "Evening Video"
+    
+    @pytest.mark.asyncio
+    async def test_load_playlist_from_existing_yaml(self, temp_dir):
+        """Test loading from an actual playlist.yaml file like the one in the project."""
+        # Create video files that match the playlist.yaml
+        (temp_dir / "wwwroot").mkdir()
+        (temp_dir / "wwwroot" / "waterdrop.mp4").touch()
+        (temp_dir / "morning.m3u").touch()
+        
+        # Use the same structure as the actual playlist copy.yaml
+        yaml_content = """
+- Name: Morning
+  StartTime: sunrise
+  NotBefore: "09:00"
+  M3U: morning.m3u
+
+- Name: Afternoon
+  StartTime: "14:00"
+  Videos:
+    - wwwroot/waterdrop.mp4
+
+- Name: Evening
+  StartTime: sunset-01:00:00
+  NotAfter: "18:00"
+  Videos:
+    - wwwroot/waterdrop.mp4
+
+- Name: Night
+  StartTime: sunset+01:00:00
+  Videos:
+    - wwwroot/waterdrop.mp4
+"""
+        
+        # Create playlist.yaml file
+        playlist_file = temp_dir / "playlist.yaml"
+        with open(playlist_file, 'w') as f:
+            f.write(yaml_content)
+        
+        config = {"Playlist": "playlist.yaml"}
+        home_assistant = HomeAssistantService()
+        manager = PlaylistManager(config, home_assistant, str(temp_dir))
+        
+        await manager.initialize()
+        
+        assert manager.playlist_schedule is not None
+        assert len(manager.playlist_schedule.template) == 4
+        
+        # Check that all playlists were loaded correctly
+        playlists = manager.playlist_schedule.template
+        names = [p.name for p in playlists]
+        assert "Morning" in names
+        assert "Afternoon" in names
+        assert "Evening" in names
+        assert "Night" in names
+        
+        # Check specific playlist details
+        afternoon = next(p for p in playlists if p.name == "Afternoon")
+        assert afternoon.start_time == "14:00"
+        assert len(afternoon.video_items) == 1
+        assert afternoon.video_items[0].video_uri == "wwwroot/waterdrop.mp4"
+        
+        evening = next(p for p in playlists if p.name == "Evening")
+        assert evening.start_time == "sunset-01:00:00"
+        assert evening.not_after == "18:00"
+        
+        # Check Morning playlist with M3U
+        morning = next(p for p in playlists if p.name == "Morning")
+        assert morning.start_time == "sunrise"
+        assert morning.not_before == "09:00"
+        assert len(morning.video_items) == 1
+        assert morning.video_items[0].video_uri == "morning.m3u"
+    
+    @pytest.mark.asyncio
+    async def test_backwards_compatibility_json_videoitems(self, temp_dir, create_test_videos):
+        """Test that existing JSON format with VideoItems still works."""
+        # Create test data using the old JSON format
+        json_playlist_data = [
+            {
+                "Name": "Legacy JSON Playlist",
+                "StartTime": "10:00",
+                "VideoItems": [
+                    {"VideoUri": "morning1.mp4", "Title": "Legacy Video 1"},
+                    "morning2.mp4"  # Test string format too
+                ]
+            }
+        ]
+        
+        # Create JSON playlist file
+        playlist_file = temp_dir / "legacy.json"
+        with open(playlist_file, 'w') as f:
+            json.dump(json_playlist_data, f)
+        
+        config = {"Playlist": "legacy.json"}
+        home_assistant = HomeAssistantService()
+        manager = PlaylistManager(config, home_assistant, str(temp_dir))
+        
+        await manager.generate_schedule_from_file(str(playlist_file))
+        
+        assert manager.playlist_schedule is not None
+        assert len(manager.playlist_schedule.template) == 1
+        
+        playlist = manager.playlist_schedule.template[0]
+        assert playlist.name == "Legacy JSON Playlist"
+        assert len(playlist.video_items) == 2
+        assert playlist.video_items[0].video_uri == "morning1.mp4"
+        assert playlist.video_items[0].title == "Legacy Video 1"
+        assert playlist.video_items[1].video_uri == "morning2.mp4"
+        assert playlist.video_items[1].title is None
+    
+    @pytest.mark.asyncio
     async def test_generate_schedule_from_file_invalid_json(self, temp_dir, playlist_manager):
         """Test handling invalid JSON in playlist file."""
         playlist_file = temp_dir / "invalid.json"
@@ -298,6 +483,16 @@ class TestPlaylistManager:
             f.write("invalid json {")
         
         with pytest.raises(Exception, match="Invalid JSON"):
+            await playlist_manager.generate_schedule_from_file(str(playlist_file))
+    
+    @pytest.mark.asyncio
+    async def test_generate_schedule_from_file_invalid_yaml(self, temp_dir, playlist_manager):
+        """Test handling invalid YAML in playlist file."""
+        playlist_file = temp_dir / "invalid.yaml"
+        with open(playlist_file, 'w') as f:
+            f.write("invalid: yaml: content: [\n  unclosed bracket")
+        
+        with pytest.raises(Exception, match="Invalid YAML"):
             await playlist_manager.generate_schedule_from_file(str(playlist_file))
     
     @pytest.mark.asyncio

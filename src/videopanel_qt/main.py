@@ -7,9 +7,49 @@ import logging
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtMultimedia import QMediaPlayer
-from PySide6.QtCore import QTimer, QUrl
+from PySide6.QtCore import QTimer, QUrl, QObject, Signal, QCoreApplication, QSocketNotifier
 from src.videopanel_qt.config_models_pydantic import ConfigLoader
 from src.videopanel_qt.playlist_manager import PlaylistManager, VideoItem, HomeAssistantService
+
+class UnixSignalWatcher(QObject):
+    """Watch for UNIX signals in a Qt-compatible way"""
+    
+    def __init__(self):
+        super().__init__()
+        # self.setup_signal_handlers()
+    
+    def setup_signal_handlers(self):
+        """Set up signal handlers using the Unix signal approach"""
+        # Set up signal handlers
+        signal.signal(signal.SIGINT, self.signal_handler)
+        signal.signal(signal.SIGTERM, self.signal_handler)
+        
+        # Make sure signals are not ignored
+        signal.siginterrupt(signal.SIGINT, False)
+        signal.siginterrupt(signal.SIGTERM, False)
+        
+        # Set up a timer to process pending signals
+        self.timer = QTimer()
+        self.timer.timeout.connect(self.check_signals)
+        self.timer.start(50)  # Check every 50ms
+    
+    def signal_handler(self, signum, frame):
+        """Handle signals by setting a flag and letting Qt handle the rest"""
+        print(f"\n[Python] Received signal {signum}, shutting down...")
+        
+        # Use Qt's mechanisms to quit
+        QTimer.singleShot(0, self.quit_application)
+    
+    def check_signals(self):
+        """Process any pending signals - this keeps the signal processing active"""
+        pass  # Just having this timer running allows signals to be processed
+    
+    def quit_application(self):
+        """Quit the application gracefully"""
+        print("[Python] Quitting application...")
+        app = QGuiApplication.instance()        
+        sys.exit(app.exec())  # Ensures Python exits cleanly
+
 
 class MediaEventHandler:
     """Handles media player events from QML"""
@@ -145,11 +185,6 @@ class MediaEventHandler:
                     self.media_player.setPosition(0)
                     self.media_player.play()
 
-def signal_handler(signum, frame):
-    """Handle Ctrl+C signal to gracefully close the application"""
-    print("\n[Python] Ctrl+C received, closing application...")
-    QGuiApplication.quit()
-
 def main():
     # Set up logging
     logging.basicConfig(
@@ -162,9 +197,6 @@ def main():
     app_settings, layout_config = loader.load_all()  # Validates automatically    
     os.environ["QT_MEDIA_BACKEND"] = "gstreamer"
     
-    # Set up signal handler for Ctrl+C
-    signal.signal(signal.SIGINT, signal_handler)
-    
     # Parse command line arguments
     parser = argparse.ArgumentParser(description='Video Panel Qt Application')
     parser.add_argument('--fullscreen', '-f', action='store_true', 
@@ -172,24 +204,22 @@ def main():
     parser.add_argument('--video', '-v', type=str, metavar='PATH',
                         help='Path to the video file to play')
     parser.add_argument('--playlist', '-p', type=str, metavar='PATH',
-                        help='Path to the playlist JSON file')
+                        help='Path to the playlist YAML file')
     args = parser.parse_args()
     
     app = QGuiApplication(sys.argv)
-    engine = QQmlApplicationEngine()
     
-    # Set up a timer to allow Python signal processing
-    # This allows Ctrl+C to be handled properly in Qt applications
-    timer = QTimer()
-    timer.start(500)  # Wake up every 500ms to process Python signals
-    timer.timeout.connect(lambda: None)  # Do nothing, just wake up
+    # Set up Unix signal watcher
+    signal_watcher = UnixSignalWatcher()
+    
+    engine = QQmlApplicationEngine()
     
     # Create media event handler
     media_handler = MediaEventHandler()
     
     # Initialize PlaylistManager
     playlist_config = {
-        "Playlist": args.playlist or "playlist.json"
+        "Playlist": args.playlist or "playlist.yaml"
     }
     home_assistant_service = HomeAssistantService()
     playlist_manager = PlaylistManager(
@@ -201,16 +231,45 @@ def main():
     # Connect playlist manager to media handler
     media_handler.set_playlist_manager(playlist_manager)
     
-    # Initialize playlist manager asynchronously
-    async def init_playlist_manager():
+    # Initialize playlist manager asynchronously using QTimer
+    def init_playlist_manager():
+        """Initialize playlist manager synchronously or handle async properly"""
         try:
-            await playlist_manager.initialize()
-            logger.info("PlaylistManager initialized successfully")
+            # Check if playlist_manager.initialize() is actually async
+            # If it is, we need to handle it differently
+            result = playlist_manager.initialize()
+            if asyncio.iscoroutine(result):
+                # If it's a coroutine, we need to run it in an event loop
+                try:
+                    loop = asyncio.get_event_loop()
+                except RuntimeError:
+                    # No event loop exists, create one
+                    loop = asyncio.new_event_loop()
+                    asyncio.set_event_loop(loop)
+                
+                # Schedule the coroutine to run
+                def run_coro():
+                    try:
+                        loop.run_until_complete(result)
+                        logger.info("PlaylistManager initialized successfully")
+                    except Exception as e:
+                        logger.error(f"Failed to initialize PlaylistManager: {e}")
+                
+                # Use QTimer to run the coroutine in the next event loop iteration
+                QTimer.singleShot(0, run_coro)
+            else:
+                # It's not a coroutine, just log success
+                logger.info("PlaylistManager initialized successfully")
         except Exception as e:
             logger.error(f"Failed to initialize PlaylistManager: {e}")
     
-    # Run playlist initialization
-    asyncio.create_task(init_playlist_manager())
+
+    # Ensure Ctrl+C works by connecting the signal to the default handler
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+
+
+    # Run playlist initialization after a short delay to ensure Qt is ready
+    QTimer.singleShot(100, init_playlist_manager)
     
     # Set the video file path (use command line argument if provided, otherwise use playlist)
     video_path = ""

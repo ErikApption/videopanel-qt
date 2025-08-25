@@ -1,0 +1,20 @@
+- Name: Morning
+  StartTime: sunrise
+  NotBefore: "09:00"
+  M3U: morning.m3u
+
+- Name: Afternoon
+  StartTime: "14:00"
+  Videos:
+    - waterdrop.mp4
+
+- Name: Evening
+  StartTime: sunset-01:00:00
+  NotAfter: "18:00"
+  Videos:
+    - waterdrop.mp4
+
+- Name: Night
+  StartTime: sunset+01:00:00
+  Videos:
+    - waterdrop.mp4

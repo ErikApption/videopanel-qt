@@ -93,7 +93,7 @@ class VideoPlaylist:
         if 'M3U' in data:
             # For M3U files, create a single VideoItem pointing to the M3U file
             video_items.append(VideoItem(video_uri=data['M3U']))
-        
+        logger.debug(f"Loaded playlist '{data.get('Name', '')}' with {len(video_items)} items")
         return cls(
             name=data.get('Name', ''),
             start_time=data.get('StartTime', ''),
@@ -538,82 +538,3 @@ class PlaylistManager:
         if self._timer:
             self._timer.cancel()
 
-
-# Example usage and testing
-if __name__ == "__main__":
-    # Configure logging
-    logging.basicConfig(level=logging.DEBUG)
-    
-    # Example configuration
-    config = {
-        "Playlist": "example_playlist.json"
-    }
-    
-    # Example playlist JSON structure
-    example_playlist = [
-        {
-            "Name": "Morning Playlist",
-            "StartTime": "sunrise+01:00:00",
-            "NotBefore": "06:00",
-            "NotAfter": "12:00",
-            "VideoItems": [
-                {"VideoUri": "morning_video1.mp4", "Title": "Morning Video 1"},
-                {"VideoUri": "morning_video2.mp4", "Title": "Morning Video 2"}
-            ]
-        },
-        {
-            "Name": "Evening Playlist", 
-            "StartTime": "sunset-00:30:00",
-            "VideoItems": [
-                {"VideoUri": "evening_video1.mp4", "Title": "Evening Video 1"},
-                "evening_video2.mp4"  # Can also be just a string
-            ]
-        },
-        {
-            "Name": "Night Playlist",
-            "StartTime": "22:00",
-            "VideoItems": [
-                {"VideoUri": "night_video.mp4", "Title": "Night Video"}
-            ]
-        }
-    ]
-    
-    # Create example playlist file
-    with open("example_playlist.json", "w") as f:
-        json.dump(example_playlist, f, indent=2)
-    
-    # Initialize services
-    home_assistant_service = HomeAssistantService()
-    playlist_manager = PlaylistManager(config, home_assistant_service)
-    
-    # Set up callback for new playlists
-    def on_new_playlist(items: List[VideoItem]) -> None:
-        print(f"New playlist activated with {len(items)} items:")
-        for i, item in enumerate(items):
-            print(f"  {i+1}. {item.get_title()} ({item.video_uri})")
-    
-    playlist_manager.on_new_playlist(on_new_playlist)
-    
-    # Initialize and test
-    async def test_playlist_manager():
-        try:
-            await playlist_manager.initialize()
-            print("PlaylistManager initialized successfully!")
-            
-            # Get current playlist
-            current_items = playlist_manager.get_current_playlist_items()
-            if current_items:
-                print(f"\nCurrent playlist has {len(current_items)} items")
-                for i, item in enumerate(current_items):
-                    print(f"  {i}. {playlist_manager.get_playlist_item_title(i)}")
-            else:
-                print("No current playlist items")
-                
-        except Exception as e:
-            print(f"Error: {e}")
-    
-    # Run the test
-    asyncio.run(test_playlist_manager())
-    
-    # Cleanup
-    Path("example_playlist.json").unlink(missing_ok=True)

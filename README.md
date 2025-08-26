@@ -37,6 +37,23 @@ A Qt-based video panel application built with PySide6.
   - gstreamer1.0-plugins-bad
   - gstreamer1.0-plugins-good
 
+```bash
+# Qt6 multimedia and related packages
+sudo apt install qt6-multimedia-dev libqt6multimedia6 libqt6multimediawidgets6 qml6-module-qtmultimedia gstreamer1.0-qt6 libxcb-cursor0 qt6-wayland
+
+# GStreamer Qt6 integration
+sudo apt install libqt6multimedia6-plugins gstreamer1.0-qt6
+
+# Your existing packages (keep these)
+sudo apt install pulseaudio libpulse0 ffmpeg libavcodec-extra gstreamer1.0-plugins-bad gstreamer1.0-plugins-good
+
+# Additional GStreamer plugins that might be needed
+sudo apt install gstreamer1.0-plugins-base gstreamer1.0-plugins-ugly gstreamer1.0-libav
+
+# Qt6 base packages (if not already installed)
+sudo apt install qt6-base-dev libqt6core6 libqt6gui6 libqt6widgets6
+```
+
 
 ## Running the Application
 

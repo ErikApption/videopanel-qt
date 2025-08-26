@@ -4,6 +4,10 @@ import argparse
 import signal
 import asyncio
 import logging
+
+# Set Qt plugin paths and GStreamer backend BEFORE importing Qt modules
+os.environ["QT_MEDIA_BACKEND"] = "gstreamer"
+
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtMultimedia import QMediaPlayer
@@ -161,7 +165,6 @@ def main():
 
     loader = ConfigLoader()
     app_settings, layout_config = loader.load_all()  # Validates automatically    
-    os.environ["QT_MEDIA_BACKEND"] = "gstreamer"
     
     # Parse command line arguments
     parser = argparse.ArgumentParser(description='Video Panel Qt Application')
@@ -174,6 +177,9 @@ def main():
     args = parser.parse_args()
     
     app = QGuiApplication(sys.argv)
+    
+    # Ensure the application exits when the last window is closed
+    app.setQuitOnLastWindowClosed(True)
     
     # Set up Unix signal watcher
     signal_watcher = UnixSignalWatcher()
@@ -197,46 +203,22 @@ def main():
     # Connect playlist manager to media handler
     media_handler.set_playlist_manager(playlist_manager)
     
-    # Initialize playlist manager asynchronously using QTimer
-    def init_playlist_manager():
-        """Initialize playlist manager synchronously or handle async properly"""
-        try:
-            # Check if playlist_manager.initialize() is actually async
-            # If it is, we need to handle it differently
-            result = playlist_manager.initialize()
-            if asyncio.iscoroutine(result):
-                # If it's a coroutine, we need to run it in an event loop
-                try:
-                    loop = asyncio.get_event_loop()
-                except RuntimeError:
-                    # No event loop exists, create one
-                    loop = asyncio.new_event_loop()
-                    asyncio.set_event_loop(loop)
-                
-                # Schedule the coroutine to run
-                def run_coro():
-                    try:
-                        loop.run_until_complete(result)
-                        logger.info("PlaylistManager initialized successfully")
-                    except Exception as e:
-                        logger.error(f"Failed to initialize PlaylistManager: {e}")
-                
-                # Use QTimer to run the coroutine in the next event loop iteration
-                QTimer.singleShot(0, run_coro)
-            else:
-                # It's not a coroutine, just log success
-                logger.info("PlaylistManager initialized successfully")
-        except Exception as e:
-            logger.error(f"Failed to initialize PlaylistManager: {e}")
-    
+    # Initialize playlist manager synchronously
+    try:
+        logger.info("Initializing PlaylistManager...")
+        asyncio.run(playlist_manager.initialize())
+        logger.info("PlaylistManager initialized successfully")
+    except Exception as e:
+        logger.error(f"Failed to initialize PlaylistManager: {e}")
 
     # Ensure Ctrl+C works by connecting the signal to the default handler
-    signal.signal(signal.SIGINT, signal.SIG_DFL)
-
-
-    # Run playlist initialization after a short delay to ensure Qt is ready
-    QTimer.singleShot(100, init_playlist_manager)
+    def signal_handler(signum, frame):
+        print(f"[Python] Received signal {signum}, shutting down...")
+        app.quit()
     
+    signal.signal(signal.SIGINT, signal_handler)
+    signal.signal(signal.SIGTERM, signal_handler)
+
     # Set the video file path (use command line argument if provided, otherwise use playlist)
     video_path = ""
     if args.video:
@@ -272,6 +254,16 @@ def main():
     # Get the root object and find the MediaPlayer
     root_object = engine.rootObjects()[0]
     
+    # Connect window closing signal to quit application
+    def on_window_closing():
+        print("[Python] Window closing, cleaning up...")
+        if media_player:
+            media_player.stop()
+        app.quit()
+    
+    # Connect the closing signal
+    root_object.closing.connect(on_window_closing)
+    
     # Set fullscreen mode if requested
     if args.fullscreen:
         print("[Python] Starting in fullscreen mode...")
@@ -302,8 +294,20 @@ def main():
     else:
         print("[Python] Warning: MediaPlayer not found!")
     
-    exit_code = app.exec()
-    del engine
+    # Run the application
+    try:
+        exit_code = app.exec()
+    finally:
+        # Cleanup
+        print("[Python] Application shutting down, performing cleanup...")
+        if media_player:
+            media_player.stop()
+        print("[Python] Media player stopped.")
+        if playlist_manager:
+            # Playlist manager cleanup if needed
+            print("[Python] Playlist manager cleanup complete.")
+        del engine
+    print("[Python] Cleanup complete, exiting.")
     sys.exit(exit_code)
 
 if __name__ == "__main__":

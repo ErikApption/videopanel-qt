@@ -115,12 +115,13 @@ Window {
                 anchors.bottom: parent.bottom
                 anchors.left: parent.left
                 anchors.right: parent.right
-                height: 80
+                height: 100
                 color: "#80000000"  // Semi-transparent black (50% opacity)
                 
                 Column {
                     anchors.centerIn: parent
-                    spacing: 5
+                    spacing: 8
+                    width: parent.width * 0.9
                     
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
@@ -128,6 +129,25 @@ Window {
                         color: "#FFFFFF"  // Fully opaque white
                         font.pixelSize: 14
                         font.bold: true
+                    }
+                    
+                    // Progress bar
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: parent.width
+                        height: 6
+                        color: "#40FFFFFF"  // Semi-transparent white background
+                        radius: 3
+                        
+                        Rectangle {
+                            id: progressFill
+                            anchors.left: parent.left
+                            anchors.verticalCenter: parent.verticalCenter
+                            height: parent.height
+                            width: mediaPlayer.duration > 0 ? (mediaPlayer.position / mediaPlayer.duration) * parent.width : 0
+                            color: "#FFFFFF"  // White progress fill
+                            radius: 3
+                        }
                     }
                     
                     Text {

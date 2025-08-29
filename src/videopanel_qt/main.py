@@ -5,8 +5,12 @@ import signal
 import asyncio
 import logging
 
-# Set Qt plugin paths and GStreamer backend BEFORE importing Qt modules
-os.environ["QT_MEDIA_BACKEND"] = "gstreamer"
+# Set Qt plugin paths BEFORE importing Qt modules
+# Note: Removed GStreamer backend setting to use default FFmpeg backend
+
+# Set additional Qt environment variables for multimedia
+#os.environ["QT_LOGGING_RULES"] = "*=false;qt.multimedia.ffmpeg.mediaformat*=true"  # Reduced logging
+os.environ["QT_QPA_PLATFORM"] = os.environ.get("QT_QPA_PLATFORM", "wayland;xcb")  # Ensure proper platform
 
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
@@ -14,12 +18,6 @@ from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtCore import QTimer, QUrl, QObject, Signal, QCoreApplication, QSocketNotifier
 from src.videopanel_qt.config_models_pydantic import ConfigLoader
 from src.videopanel_qt.playlist_manager import PlaylistManager, VideoItem, HomeAssistantService
-
-class UnixSignalWatcher(QObject):
-    """Watch for UNIX signals in a Qt-compatible way"""
-    
-    def __init__(self):
-        super().__init__()
 
 class MediaEventHandler:
     """Handles media player events from QML"""
@@ -180,12 +178,14 @@ def main():
     
     # Ensure the application exits when the last window is closed
     app.setQuitOnLastWindowClosed(True)
-    
-    # Set up Unix signal watcher
-    signal_watcher = UnixSignalWatcher()
-    
+       
     engine = QQmlApplicationEngine()
-    
+
+    # enable ctrl-c
+    timer = QTimer()
+    timer.timeout.connect(lambda: None)
+    timer.start(100)
+
     # Create media event handler
     media_handler = MediaEventHandler()
     
@@ -203,7 +203,7 @@ def main():
     # Connect playlist manager to media handler
     media_handler.set_playlist_manager(playlist_manager)
     
-    # Initialize playlist manager synchronously
+    #Initialize playlist manager synchronously
     try:
         logger.info("Initializing PlaylistManager...")
         asyncio.run(playlist_manager.initialize())
@@ -214,6 +214,9 @@ def main():
     # Ensure Ctrl+C works by connecting the signal to the default handler
     def signal_handler(signum, frame):
         print(f"[Python] Received signal {signum}, shutting down...")
+        # Clean up playlist manager
+        if playlist_manager:
+            playlist_manager.cleanup()
         app.quit()
     
     signal.signal(signal.SIGINT, signal_handler)
@@ -259,6 +262,9 @@ def main():
         print("[Python] Window closing, cleaning up...")
         if media_player:
             media_player.stop()
+        # Clean up playlist manager
+        if playlist_manager:
+            playlist_manager.cleanup()
         app.quit()
     
     # Connect the closing signal
@@ -304,7 +310,8 @@ def main():
             media_player.stop()
         print("[Python] Media player stopped.")
         if playlist_manager:
-            # Playlist manager cleanup if needed
+            # Clean up playlist manager
+            playlist_manager.cleanup()
             print("[Python] Playlist manager cleanup complete.")
         del engine
     print("[Python] Cleanup complete, exiting.")

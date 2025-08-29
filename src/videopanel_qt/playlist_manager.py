@@ -533,8 +533,14 @@ class PlaylistManager:
         """Get the path to the current playlist file."""
         return self.playlist_path
     
-    def __del__(self):
-        """Cleanup when the PlaylistManager is destroyed."""
+    def cleanup(self) -> None:
+        """Clean up resources including any running timers."""
         if self._timer:
             self._timer.cancel()
+            self._timer = None
+            logger.info("PlaylistManager timer cancelled during cleanup")
+    
+    def __del__(self):
+        """Cleanup when the PlaylistManager is destroyed."""
+        self.cleanup()
 

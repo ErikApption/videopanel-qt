@@ -158,7 +158,7 @@ class PlaylistManager:
         self.current_playlist: Optional[VideoPlaylist] = None
         self._next_playlist: Optional[VideoPlaylist] = None
         self._timer: Optional[threading.Timer] = None
-        self._new_playlist_action: Optional[Callable[[List[VideoItem]], None]] = None
+        self._new_playlist_action: Optional[Callable[[str, List[VideoItem]], None]] = None
         self.playlist_schedule: Optional[PlaylistSchedule] = None
         self.current_playlist_items: List[VideoItem] = []
         self.playlist_path: str = ""
@@ -168,12 +168,12 @@ class PlaylistManager:
         """Get the current playlist schedule."""
         return self.playlist_schedule
     
-    def on_new_playlist(self, action: Callable[[List[VideoItem]], None]) -> None:
+    def on_new_playlist(self, action: Callable[[str, List[VideoItem]], None]) -> None:
         """
         Set the callback function to be called when a new playlist becomes active.
         
         Args:
-            action: Callback function that receives the new playlist items
+            action: Callback function that receives the playlist name and new playlist items
         """
         self._new_playlist_action = action
     
@@ -334,7 +334,7 @@ class PlaylistManager:
         if self.current_playlist is not None and self._new_playlist_action is not None:
             current_items = self.get_current_playlist_items()
             if current_items:
-                self._new_playlist_action(current_items)
+                self._new_playlist_action(self.current_playlist.name, current_items)
         
         # Find next playlist
         if self.current_playlist:

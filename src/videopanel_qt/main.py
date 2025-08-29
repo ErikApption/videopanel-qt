@@ -15,18 +15,39 @@ os.environ["QT_QPA_PLATFORM"] = os.environ.get("QT_QPA_PLATFORM", "wayland;xcb")
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtMultimedia import QMediaPlayer
-from PySide6.QtCore import QTimer, QUrl, QObject, Signal, QCoreApplication, QSocketNotifier
+from PySide6.QtCore import QTimer, QUrl, QObject, Signal, QCoreApplication, QSocketNotifier, Property
 from src.videopanel_qt.config_models_pydantic import ConfigLoader
 from src.videopanel_qt.playlist_manager import PlaylistManager, VideoItem, HomeAssistantService
+
+
+class PlaylistInfo(QObject):
+    """QObject to expose playlist information to QML"""
+    
+    playlistNameChanged = Signal()
+    
+    def __init__(self):
+        super().__init__()
+        self._playlist_name = ""
+    
+    @Property(str, notify=playlistNameChanged)
+    def playlistName(self):
+        return self._playlist_name
+    
+    def setPlaylistName(self, name: str):
+        if self._playlist_name != name:
+            self._playlist_name = name
+            self.playlistNameChanged.emit()
 
 class MediaEventHandler:
     """Handles media player events from QML"""
     
-    def __init__(self):
+    def __init__(self, playlist_info: PlaylistInfo):
         self.media_player = None
         self.playlist_manager = None
         self.current_playlist_items = []
         self.current_video_index = 0
+        self.current_playlist_name = ""
+        self.playlist_info = playlist_info
         self.logger = logging.getLogger(__name__)
     
     def set_playlist_manager(self, playlist_manager: PlaylistManager):
@@ -35,11 +56,16 @@ class MediaEventHandler:
         # Set up callback for new playlists
         playlist_manager.on_new_playlist(self.on_new_playlist)
     
-    def on_new_playlist(self, items: list[VideoItem]):
+    def on_new_playlist(self, playlist_name: str, items: list[VideoItem]):
         """Handle new playlist activation."""
         self.current_playlist_items = items
+        self.current_playlist_name = playlist_name
         self.current_video_index = 0
-        self.logger.info(f"New playlist activated with {len(items)} items")
+        
+        # Update the QML-exposed playlist info
+        self.playlist_info.setPlaylistName(playlist_name)
+        
+        self.logger.info(f"New playlist '{playlist_name}' activated with {len(items)} items")
         
         # Load the first video if available
         if items and self.media_player:
@@ -186,8 +212,11 @@ def main():
     timer.timeout.connect(lambda: None)
     timer.start(100)
 
+    # Create playlist info object to share with QML
+    playlist_info = PlaylistInfo()
+
     # Create media event handler
-    media_handler = MediaEventHandler()
+    media_handler = MediaEventHandler(playlist_info)
     
     # Initialize PlaylistManager
     playlist_config = {
@@ -243,6 +272,9 @@ def main():
     
     # Make video path available to QML
     engine.rootContext().setContextProperty("videoFilePath", QUrl.fromLocalFile(video_path).toString() if video_path else "")
+    
+    # Make playlist info available to QML
+    engine.rootContext().setContextProperty("playlistInfo", playlist_info)
     
     # Get the QML directory inside the package
     qml_dir = os.path.join(os.path.dirname(__file__), "qml")

@@ -5,13 +5,14 @@ import QtMultimedia
 
 Window {
     id: mainWindow
-    width: 800
-    height: 600
+    width: 1920
+    height: 1080
     visible: true
     title: "Video Panel"
    
     property string currentVideo: Qt.resolvedUrl("../../../../flowers.mp4")
     property bool isFullScreen: visibility === Window.FullScreen
+    property string currentPlaylistName: playlistInfo ? playlistInfo.playlistName : ""
     
     // Update video source if provided from Python
     Component.onCompleted: {
@@ -102,7 +103,9 @@ Window {
                 
                 Text {
                     anchors.centerIn: parent
-                    text: "Video Player - " + (mediaPlayer.source.toString().split('/').pop() || "No media")
+                    text: currentPlaylistName ? 
+                          "Playlist: " + currentPlaylistName : 
+                          "Video Player - " + (mediaPlayer.source.toString().split('/').pop() || "No media")
                     color: "#FFFFFF"  // Fully opaque white
                     font.pixelSize: 16
                     font.bold: true

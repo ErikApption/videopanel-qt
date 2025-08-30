@@ -12,7 +12,18 @@ Window {
    
     property string currentVideo: Qt.resolvedUrl("../../../../flowers.mp4")
     property bool isFullScreen: visibility === Window.FullScreen
-    property string currentPlaylistName: playlistInfo ? playlistInfo.playlistName : ""
+    property string currentPlaylistName: ""
+    
+    // Global font configuration
+    property alias globalFontConfig: fontConfig
+    QtObject {
+        id: fontConfig
+        property string family: "Arial"
+        property int titleSize: 14
+        property int valueSize: 18
+        property int uiSize: 12
+        property bool defaultBold: false
+    }
     
     // Update video source if provided from Python
     Component.onCompleted: {
@@ -126,42 +137,95 @@ Window {
                     spacing: 8
                     width: parent.width * 0.9
                     
-                    Text {
+                    // Home Assistant Entities Panel
+                    RowLayout {
+                        Layout.alignment: Qt.AlignHCenter
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: getPlaybackStatusText()
-                        color: "#FFFFFF"  // Fully opaque white
-                        font.pixelSize: 14
-                        font.bold: true
-                    }
-                    
-                    // Progress bar
-                    Rectangle {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: parent.width
-                        height: 6
-                        color: "#40FFFFFF"  // Semi-transparent white background
-                        radius: 3
+                        Layout.fillWidth: true
+                        visible: !mainWindow.isFullScreen  // Hide when in fullscreen mode
+                        spacing: 20
                         
-                        Rectangle {
-                            id: progressFill
-                            anchors.left: parent.left
-                            anchors.verticalCenter: parent.verticalCenter
-                            height: parent.height
-                            width: mediaPlayer.duration > 0 ? (mediaPlayer.position / mediaPlayer.duration) * parent.width : 0
-                            color: "#FFFFFF"  // White progress fill
-                            radius: 3
+                        // Temperature sensor example
+                        HomeAssistantEntity {
+                            id: temperatureEntity
+                            entityId: "temperature"
+                            entityTitle: "Living Room"
+                            entityValue: "22.5"
+                            width: 150
+                            height: 80
                         }
-                    }
+                        
+                        // Humidity sensor example
+                        HomeAssistantEntity {
+                            id: humidityEntity
+                            entityId: "humidity"
+                            entityTitle: "Humidity"
+                            entityValue: "45"
+                            width: 150
+                            height: 80
+                            valueColor: "#4CAF50"
+                        }
+                        
+                        // Light switch example
+                        HomeAssistantEntity {
+                            id: lightEntity
+                            entityId: "light"
+                            entityTitle: "Kitchen Light"
+                            entityValue: "ON"
+                            width: 150
+                            height: 80
+                            valueColor: "#FFC107"
+                            backgroundColor: "#1E1E1E"
+                        }
+                        
+                        // Motion sensor example
+                        HomeAssistantEntity {
+                            id: motionEntity
+                            entityId: "motion"
+                            entityTitle: "Motion Sensor"
+                            entityValue: "Clear"
+                            width: 150
+                            height: 80
+                            valueColor: "#2196F3"
+                        }
                     
-                    Text {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: getTimeInfo()
-                        color: "#FFFFFF"  // Changed from light gray to fully opaque white
-                        font.pixelSize: 12
+
+                        Text {
+                            text: getPlaybackStatusText()
+                            color: "#FFFFFF"  // Fully opaque white
+                            font.pixelSize: 14
+                            font.bold: true
+                        }
+                        
+                        // Progress bar
+                        Rectangle {
+                            width: parent.width
+                            height: 6
+                            color: "#40FFFFFF"  // Semi-transparent white background
+                            radius: 3
+                            
+                            Rectangle {
+                                id: progressFill
+                                anchors.left: parent.left
+                                anchors.verticalCenter: parent.verticalCenter
+                                height: parent.height
+                                width: mediaPlayer.duration > 0 ? (mediaPlayer.position / mediaPlayer.duration) * parent.width : 0
+                                color: "#FFFFFF"  // White progress fill
+                                radius: 3
+                            }
+                        }
+                        
+                        Text {
+                            text: getTimeInfo()
+                            color: "#FFFFFF"  // Changed from light gray to fully opaque white
+                            font.pixelSize: 12
+                        }
                     }
                 }
             }
         }
+
+
 
         // Status information
         Text {
@@ -170,6 +234,8 @@ Window {
             wrapMode: Text.WordWrap
             Layout.fillWidth: true
             visible: !mainWindow.isFullScreen  // Hide when in fullscreen mode
+            font.family: globalFontConfig.family
+            font.pixelSize: globalFontConfig.uiSize
             
             function getStatusText() {
                 switch(mediaPlayer.playbackState) {

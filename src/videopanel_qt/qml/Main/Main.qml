@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtMultimedia
+import EntityManager 1.0
 
 Window {
     id: mainWindow
@@ -77,7 +78,7 @@ Window {
                 height: parent.height * 0.15
                 color: "#80000000"  // Semi-transparent black (50% opacity)
 
-                // Home Assistant Entities Panel
+                // Home Assistant Entities Panel - Dynamic from Python
                 RowLayout {
                     anchors.fill: parent
                     anchors.margins: 10
@@ -93,20 +94,32 @@ Window {
                         Layout.fillWidth: true  // Spacer
                     }
 
-                    // Motion sensor example
-                    HomeAssistantEntity {
-                        id: motionEntity
-                        entityId: "motion"
-                        entityTitle: "Motion Sensor"
-                        entityValue: "Clear"
-                        width: 150
-                        height: 80
-                        valueColor: "#2196F3"
-                        Layout.alignment: Qt.AlignHCenter
+                    // Dynamic entities from Python
+                    Repeater {
+                        model: entityManager ? entityManager.topEntities : []
+                        
+                        delegate: HomeAssistantEntity {
+                            entityId: modelData.entityId
+                            entityTitle: modelData.entityTitle
+                            entityValue: modelData.entityValue
+                            width: modelData.width
+                            height: modelData.height
+                            valueColor: modelData.valueColor
+                            backgroundColor: modelData.backgroundColor
+                            Layout.alignment: {
+                                switch(modelData.alignment) {
+                                    case "center": return Qt.AlignHCenter
+                                    case "right": return Qt.AlignRight
+                                    default: return Qt.AlignLeft
+                                }
+                            }
+                        }
                     }
 
+                    // Add spacers between entities based on alignment
                     Item {
                         Layout.fillWidth: true  // Spacer
+                        visible: entityManager && entityManager.topEntities.length > 0
                     }
 
                     MediaPlayerStatus {
@@ -125,54 +138,47 @@ Window {
                 height: parent.height * 0.15
                 color: "#80000000"  // Semi-transparent black (50% opacity)
 
-                // Home Assistant Entities Panel
+                // Home Assistant Entities Panel - Dynamic from Python
                 RowLayout {
                     anchors.fill: parent  // Fill the entire rectangle
                     anchors.margins: 10   // Optional: add some margins
                     spacing: 0  // No spacing, we'll use spacers
 
-                    // Temperature sensor example (left aligned)
-                    HomeAssistantEntity {
-                        id: temperatureEntity
-                        entityId: "temperature"
-                        entityTitle: "Living Room"
-                        entityValue: "22.5"
-                        width: 150
-                        height: 80
-                        Layout.alignment: Qt.AlignLeft
+                    // Dynamic entities from Python for bottom row
+                    Repeater {
+                        model: entityManager ? entityManager.bottomEntities : []
+                        
+                        delegate: Item {
+                            Layout.fillWidth: modelData.alignment === "center"
+                            Layout.preferredWidth: modelData.alignment !== "center" ? modelData.width : -1
+                            
+                            HomeAssistantEntity {
+                                anchors.centerIn: parent
+                                entityId: modelData.entityId
+                                entityTitle: modelData.entityTitle
+                                entityValue: modelData.entityValue
+                                width: modelData.width
+                                height: modelData.height
+                                valueColor: modelData.valueColor
+                                backgroundColor: modelData.backgroundColor
+                            }
+                        }
                     }
 
+                    // Add spacers if no entities or for layout
                     Item {
-                        Layout.fillWidth: true  // Spacer
-                    }
-
-                    // Humidity sensor example (center aligned)
-                    HomeAssistantEntity {
-                        id: humidityEntity
-                        entityId: "humidity"
-                        entityTitle: "Humidity"
-                        entityValue: "45"
-                        width: 150
-                        height: 80
-                        valueColor: "#4CAF50"
-                        Layout.alignment: Qt.AlignHCenter
-                    }
-
-                    Item {
-                        Layout.fillWidth: true  // Spacer
-                    }
-
-                    // Light switch example (right aligned)
-                    HomeAssistantEntity {
-                        id: lightEntity
-                        entityId: "light"
-                        entityTitle: "Kitchen Light"
-                        entityValue: "ON"
-                        width: 150
-                        height: 80
-                        valueColor: "#FFC107"
-                        backgroundColor: "#1E1E1E"
-                        Layout.alignment: Qt.AlignRight
+                        Layout.fillWidth: true
+                        visible: !entityManager || entityManager.bottomEntities.length === 0
+                        
+                        // Fallback content when no entities are loaded
+                        Text {
+                            anchors.centerIn: parent
+                            text: "No entities configured"
+                            color: "#FFFFFF"
+                            font.family: globalFontConfig.family
+                            font.pixelSize: globalFontConfig.uiSize
+                            visible: !entityManager || entityManager.bottomEntities.length === 0
+                        }
                     }
                 }
             }

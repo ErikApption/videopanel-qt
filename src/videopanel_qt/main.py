@@ -18,6 +18,7 @@ from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtCore import QTimer, QUrl, QObject, Signal, QCoreApplication, QSocketNotifier, Property
 from src.videopanel_qt.config_models_pydantic import ConfigLoader
 from src.videopanel_qt.playlist_manager import PlaylistManager, VideoItem, HomeAssistantService
+from src.videopanel_qt.entity_manager import EntityManager, register_entity_types
 
 
 class PlaylistInfo(QObject):
@@ -202,6 +203,9 @@ def main():
     
     app = QGuiApplication(sys.argv)
     
+    # Register QML types
+    register_entity_types()
+    
     # Ensure the application exits when the last window is closed
     app.setQuitOnLastWindowClosed(True)
        
@@ -214,6 +218,9 @@ def main():
 
     # Create playlist info object to share with QML
     playlist_info = PlaylistInfo()
+
+    # Create entity manager
+    entity_manager = EntityManager()
 
     # Create media event handler
     media_handler = MediaEventHandler(playlist_info)
@@ -231,6 +238,9 @@ def main():
     
     # Connect playlist manager to media handler
     media_handler.set_playlist_manager(playlist_manager)
+    
+    # Load entities from layout configuration
+    entity_manager.load_from_layout_config(layout_config)
     
     #Initialize playlist manager synchronously
     try:
@@ -275,6 +285,9 @@ def main():
     
     # Make playlist info available to QML
     engine.rootContext().setContextProperty("playlistInfo", playlist_info)
+    
+    # Make entity manager available to QML
+    engine.rootContext().setContextProperty("entityManager", entity_manager)
     
     # Get the QML directory inside the package
     qml_dir = os.path.join(os.path.dirname(__file__), "qml")

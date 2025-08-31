@@ -26,116 +26,99 @@ class EntityData(QObject):
     valueColorChanged = Signal()
     backgroundColorChanged = Signal()
     
-    def __init__(self, parent=None):
+    def __init__(self, entity_id="", entity_title="", entity_value="", 
+                 position="top", alignment="left", width=150, height=80,
+                 value_color="#4A9EFF", background_color="#80000000", parent=None):
         super().__init__(parent)
-        self._entity_id = ""
-        self._entity_title = ""
-        self._entity_value = ""
-        self._position = "top"  # "top" or "bottom"
-        self._alignment = "left"  # "left", "center", "right"
-        self._width = 150
-        self._height = 80
-        self._value_color = "#4A9EFF"
-        self._background_color = "#80000000"
+        self._entity_id = entity_id
+        self._entity_title = entity_title
+        self._entity_value = entity_value
+        self._position = position
+        self._alignment = alignment
+        self._width = width
+        self._height = height
+        self._value_color = value_color
+        self._background_color = background_color
     
-    # Entity ID property
+    def _set_property(self, attr_name, value, signal):
+        """Helper method to set property with change notification"""
+        current_value = getattr(self, attr_name)
+        if current_value != value:
+            setattr(self, attr_name, value)
+            signal.emit()
+    
+    # Properties with simplified setters using helper method
     @Property(str, notify=entityIdChanged)
     def entityId(self):
         return self._entity_id
     
     @entityId.setter
     def entityId(self, value):
-        if self._entity_id != value:
-            self._entity_id = value
-            self.entityIdChanged.emit()
+        self._set_property('_entity_id', value, self.entityIdChanged)
     
-    # Entity Title property
     @Property(str, notify=entityTitleChanged)
     def entityTitle(self):
         return self._entity_title
     
     @entityTitle.setter
     def entityTitle(self, value):
-        if self._entity_title != value:
-            self._entity_title = value
-            self.entityTitleChanged.emit()
+        self._set_property('_entity_title', value, self.entityTitleChanged)
     
-    # Entity Value property
     @Property(str, notify=entityValueChanged)
     def entityValue(self):
         return self._entity_value
     
     @entityValue.setter
     def entityValue(self, value):
-        if self._entity_value != value:
-            self._entity_value = value
-            self.entityValueChanged.emit()
+        self._set_property('_entity_value', value, self.entityValueChanged)
     
-    # Position property
     @Property(str, notify=positionChanged)
     def position(self):
         return self._position
     
     @position.setter
     def position(self, value):
-        if self._position != value:
-            self._position = value
-            self.positionChanged.emit()
+        self._set_property('_position', value, self.positionChanged)
     
-    # Alignment property
     @Property(str, notify=alignmentChanged)
     def alignment(self):
         return self._alignment
     
     @alignment.setter
     def alignment(self, value):
-        if self._alignment != value:
-            self._alignment = value
-            self.alignmentChanged.emit()
+        self._set_property('_alignment', value, self.alignmentChanged)
     
-    # Width property
     @Property(int, notify=widthChanged)
     def width(self):
         return self._width
     
     @width.setter
     def width(self, value):
-        if self._width != value:
-            self._width = value
-            self.widthChanged.emit()
+        self._set_property('_width', value, self.widthChanged)
     
-    # Height property
     @Property(int, notify=heightChanged)
     def height(self):
         return self._height
     
     @height.setter
     def height(self, value):
-        if self._height != value:
-            self._height = value
-            self.heightChanged.emit()
+        self._set_property('_height', value, self.heightChanged)
     
-    # Value Color property
     @Property(str, notify=valueColorChanged)
     def valueColor(self):
         return self._value_color
     
     @valueColor.setter
     def valueColor(self, value):
-        if self._value_color != value:
-            self._value_color = value
-            self.valueColorChanged.emit()
+        self._set_property('_value_color', value, self.valueColorChanged)
     
-    # Background Color property
     @Property(str, notify=backgroundColorChanged)
     def backgroundColor(self):
         return self._background_color
     
     @backgroundColor.setter
     def backgroundColor(self, value):
-        if self._background_color != value:
-            self._background_color = value
-            self.backgroundColorChanged.emit()
+        self._set_property('_background_color', value, self.backgroundColorChanged)
 
 
 class EntityManager(QObject):

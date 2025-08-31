@@ -57,45 +57,6 @@ Window {
         // Event handlers moved to Python
     }
 
-    function togglePlayback() {
-        if (mediaPlayer.playbackState === MediaPlayer.PlayingState) {
-            mediaPlayer.pause();
-        } else {
-            mediaPlayer.play();
-        }
-    }
-
-    function getPlaybackStatusText() {
-        switch (mediaPlayer.playbackState) {
-        case MediaPlayer.PlayingState:
-            return "▶ Playing";
-        case MediaPlayer.PausedState:
-            return "⏸ Paused";
-        case MediaPlayer.StoppedState:
-            return "⏹ Stopped";
-        default:
-            return "⏹ Ready";
-        }
-    }
-
-    function getTimeInfo() {
-        var position = mediaPlayer.position;
-        var duration = mediaPlayer.duration;
-
-        function formatTime(ms) {
-            var seconds = Math.floor(ms / 1000);
-            var minutes = Math.floor(seconds / 60);
-            seconds = seconds % 60;
-            return minutes + ":" + (seconds < 10 ? "0" : "") + seconds;
-        }
-
-        if (duration > 0) {
-            return formatTime(position) + " / " + formatTime(duration);
-        } else {
-            return "Duration unknown";
-        }
-    }
-
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 0

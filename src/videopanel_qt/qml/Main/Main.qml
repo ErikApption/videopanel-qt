@@ -110,6 +110,11 @@ Window {
                         visible: entityManager && entityManager.topEntities.length > 0
                     }
 
+                    // Date and Time display component
+                    // Configuration options:
+                    // - use24HourFormat: true/false (24h vs 12h with AM/PM)
+                    // - showSeconds: true/false (show/hide seconds)
+                    // - showDayOfWeek: true/false (show/hide day name)
                     DateTimeStatus {
                         use24HourFormat: true
                         showSeconds: true

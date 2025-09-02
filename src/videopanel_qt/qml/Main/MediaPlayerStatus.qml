@@ -10,9 +10,7 @@ ColumnLayout {
     spacing: 20
 
     Text {
-        text: currentPlaylistName ? 
-                "Playlist: " + currentPlaylistName : 
-                "Video Player - " + (mediaPlayer.source.toString().split('/').pop() || "No media")
+        text: "Playlist: " + (currentPlaylistName || "Loading...")
         color: "#FFFFFF"  // Fully opaque white
         font.pixelSize: 16
         font.bold: true

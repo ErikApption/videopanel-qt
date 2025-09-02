@@ -334,7 +334,11 @@ class PlaylistManager:
         if self.current_playlist is not None and self._new_playlist_action is not None:
             current_items = self.get_current_playlist_items()
             if current_items:
-                self._new_playlist_action(self.current_playlist.name, current_items)
+                # Support callbacks that accept either (name, items) or just (items)
+                try:
+                    self._new_playlist_action(self.current_playlist.name, current_items)
+                except TypeError:
+                    self._new_playlist_action(current_items)
         
         # Find next playlist
         if self.current_playlist:

@@ -25,10 +25,12 @@ class PlaylistInfo(QObject):
     """QObject to expose playlist information to QML"""
     
     playlistNameChanged = Signal()
+    currentItemTitleChanged = Signal()
     
     def __init__(self):
         super().__init__()
         self._playlist_name = ""
+        self._current_item_title = ""
     
     @Property(str, notify=playlistNameChanged)
     def playlistName(self):
@@ -38,6 +40,15 @@ class PlaylistInfo(QObject):
         if self._playlist_name != name:
             self._playlist_name = name
             self.playlistNameChanged.emit()
+
+    @Property(str, notify=currentItemTitleChanged)
+    def currentItemTitle(self):
+        return self._current_item_title
+
+    def setCurrentItemTitle(self, title: str):
+        if self._current_item_title != title:
+            self._current_item_title = title
+            self.currentItemTitleChanged.emit()
 
 class MediaEventHandler:
     """Handles media player events from QML"""
@@ -71,6 +82,10 @@ class MediaEventHandler:
         # Load the first video if available
         if items and self.media_player:
             self.load_video_item(items[0])
+            # Also set current item title using PlaylistManager API
+            if self.playlist_manager:
+                title = self.playlist_manager.get_playlist_item_title(self.current_video_index)
+                self.playlist_info.setCurrentItemTitle(title)
     
     def load_video_item(self, video_item: VideoItem):
         """Load a video item into the media player."""
@@ -82,6 +97,11 @@ class MediaEventHandler:
             else:
                 self.media_player.setSource(QUrl(video_item.video_uri))
                 self.logger.info(f"Loading video URL: {video_item.get_title()} ({video_item.video_uri})")
+
+            # Update the current item title via PlaylistManager to keep usage consistent
+            if self.playlist_manager:
+                title = self.playlist_manager.get_playlist_item_title(self.current_video_index)
+                self.playlist_info.setCurrentItemTitle(title)
     
     def next_video(self):
         """Move to the next video in the current playlist."""
@@ -89,6 +109,9 @@ class MediaEventHandler:
             self.current_video_index = (self.current_video_index + 1) % len(self.current_playlist_items)
             next_item = self.current_playlist_items[self.current_video_index]
             self.load_video_item(next_item)
+            if self.playlist_manager:
+                title = self.playlist_manager.get_playlist_item_title(self.current_video_index)
+                self.playlist_info.setCurrentItemTitle(title)
     
     def previous_video(self):
         """Move to the previous video in the current playlist."""
@@ -96,6 +119,9 @@ class MediaEventHandler:
             self.current_video_index = (self.current_video_index - 1) % len(self.current_playlist_items)
             prev_item = self.current_playlist_items[self.current_video_index]
             self.load_video_item(prev_item)
+            if self.playlist_manager:
+                title = self.playlist_manager.get_playlist_item_title(self.current_video_index)
+                self.playlist_info.setCurrentItemTitle(title)
     
     def connect_media_player(self, media_player):
         """Connect to the media player signals"""
@@ -242,13 +268,24 @@ def main():
     # Load entities from layout configuration
     entity_manager.load_from_layout_config(layout_config)
     
-    #Initialize playlist manager synchronously
+    # Initialize playlist manager synchronously and fail fast if it doesn't initialize
     try:
         logger.info("Initializing PlaylistManager...")
         asyncio.run(playlist_manager.initialize())
         logger.info("PlaylistManager initialized successfully")
     except Exception as e:
         logger.error(f"Failed to initialize PlaylistManager: {e}")
+        # Exit with error code when playlist manager cannot be initialized
+        print("[Python] Error: PlaylistManager initialization failed.")
+        sys.exit(2)
+
+    # Verify that a current playlist and items are available; otherwise exit with an error code
+    items = playlist_manager.get_current_playlist_items()
+    if not items:
+        logger.error("No current playlist available or playlist has no items")
+        print("[Python] Error: No current playlist available or playlist has no items.")
+        # Provide a distinct exit code for missing/empty playlist
+        sys.exit(3)
 
     # Ensure Ctrl+C works by connecting the signal to the default handler
     def signal_handler(signum, frame):
@@ -261,7 +298,7 @@ def main():
     signal.signal(signal.SIGINT, signal_handler)
     signal.signal(signal.SIGTERM, signal_handler)
 
-    # Set the video file path (use command line argument if provided, otherwise use playlist)
+    # Set the video file path only if provided via command line; otherwise rely on playlist
     video_path = ""
     if args.video:
         if os.path.exists(args.video):
@@ -270,15 +307,6 @@ def main():
         else:
             print(f"[Python] Error: Video file not found: {args.video}")
             sys.exit(1)
-    else:
-        # Use default video file if no playlist is active yet
-        project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-        default_video = os.path.join(project_root, "flowers.mp4")
-        if os.path.exists(default_video):
-            video_path = os.path.abspath(default_video)
-            print(f"[Python] Using default video file: {video_path}")
-        else:
-            print(f"[Python] Warning: Default video file not found at {default_video}")
     
     # Make video path available to QML
     engine.rootContext().setContextProperty("videoFilePath", QUrl.fromLocalFile(video_path).toString() if video_path else "")
@@ -325,6 +353,15 @@ def main():
     if media_player:
         print("[Python] Found MediaPlayer, connecting event handlers...")
         media_handler.connect_media_player(media_player)
+        # Load the first item from the current playlist immediately
+        if playlist_manager.current_playlist_items:
+            first_item = playlist_manager.current_playlist_items[0]
+            media_handler.load_video_item(first_item)
+        else:
+            # As a fallback, get (and shuffle) items again and load the first
+            items = playlist_manager.get_current_playlist_items()
+            if items:
+                media_handler.load_video_item(items[0])
         
         # Example: You can programmatically control the video player
         # Uncomment these lines to see different behaviors:

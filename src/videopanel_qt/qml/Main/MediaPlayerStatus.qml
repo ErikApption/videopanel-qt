@@ -5,8 +5,18 @@ import QtMultimedia
 
 ColumnLayout {
     property MediaPlayer mediaPlayer
+    property string currentPlaylistName: ""
     
     spacing: 20
+
+    Text {
+        text: currentPlaylistName ? 
+                "Playlist: " + currentPlaylistName : 
+                "Video Player - " + (mediaPlayer.source.toString().split('/').pop() || "No media")
+        color: "#FFFFFF"  // Fully opaque white
+        font.pixelSize: 16
+        font.bold: true
+    }
 
     Text {
         text: getPlaybackStatusText()

@@ -84,12 +84,6 @@ Window {
                     anchors.margins: 10
                     spacing: 0  // No spacing, we'll use spacers
 
-                    PlayerInfo {
-                        currentPlaylistName: currentPlaylistName
-                        mediaPlayer: mediaPlayer
-                        Layout.alignment: Qt.AlignLeft
-                    }
-
                     Item {
                         Layout.fillWidth: true  // Spacer
                     }
@@ -102,17 +96,11 @@ Window {
                             entityId: modelData.entityId
                             entityTitle: modelData.entityTitle
                             entityValue: modelData.entityValue
-                            width: modelData.width
-                            height: modelData.height
+                            width: 150
+                            height: 80
                             valueColor: modelData.valueColor
                             backgroundColor: modelData.backgroundColor
-                            Layout.alignment: {
-                                switch(modelData.alignment) {
-                                    case "center": return Qt.AlignHCenter
-                                    case "right": return Qt.AlignRight
-                                    default: return Qt.AlignLeft
-                                }
-                            }
+                            Layout.alignment: Qt.AlignLeft
                         }
                     }
 
@@ -122,7 +110,15 @@ Window {
                         visible: entityManager && entityManager.topEntities.length > 0
                     }
 
+                    DateTimeStatus {
+                        use24HourFormat: true
+                        showSeconds: true
+                        showDayOfWeek: true
+                        Layout.alignment: Qt.AlignRight
+                    }
+
                     MediaPlayerStatus {
+                        currentPlaylistName: currentPlaylistName
                         mediaPlayer: mediaPlayer
                         Layout.alignment: Qt.AlignRight
                     }                    
@@ -149,16 +145,16 @@ Window {
                         model: entityManager ? entityManager.bottomEntities : []
                         
                         delegate: Item {
-                            Layout.fillWidth: modelData.alignment === "center"
-                            Layout.preferredWidth: modelData.alignment !== "center" ? modelData.width : -1
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 150
                             
                             HomeAssistantEntity {
                                 anchors.centerIn: parent
                                 entityId: modelData.entityId
                                 entityTitle: modelData.entityTitle
                                 entityValue: modelData.entityValue
-                                width: modelData.width
-                                height: modelData.height
+                                width: 150
+                                height: 80
                                 valueColor: modelData.valueColor
                                 backgroundColor: modelData.backgroundColor
                             }

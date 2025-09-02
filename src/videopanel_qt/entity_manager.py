@@ -19,24 +19,15 @@ class EntityData(QObject):
     entityIdChanged = Signal()
     entityTitleChanged = Signal()
     entityValueChanged = Signal()
-    positionChanged = Signal()
-    alignmentChanged = Signal()
-    widthChanged = Signal()
-    heightChanged = Signal()
     valueColorChanged = Signal()
     backgroundColorChanged = Signal()
     
     def __init__(self, entity_id="", entity_title="", entity_value="", 
-                 position="top", alignment="left", width=150, height=80,
                  value_color="#4A9EFF", background_color="#80000000", parent=None):
         super().__init__(parent)
         self._entity_id = entity_id
         self._entity_title = entity_title
         self._entity_value = entity_value
-        self._position = position
-        self._alignment = alignment
-        self._width = width
-        self._height = height
         self._value_color = value_color
         self._background_color = background_color
     
@@ -71,38 +62,6 @@ class EntityData(QObject):
     @entityValue.setter
     def entityValue(self, value):
         self._set_property('_entity_value', value, self.entityValueChanged)
-    
-    @Property(str, notify=positionChanged)
-    def position(self):
-        return self._position
-    
-    @position.setter
-    def position(self, value):
-        self._set_property('_position', value, self.positionChanged)
-    
-    @Property(str, notify=alignmentChanged)
-    def alignment(self):
-        return self._alignment
-    
-    @alignment.setter
-    def alignment(self, value):
-        self._set_property('_alignment', value, self.alignmentChanged)
-    
-    @Property(int, notify=widthChanged)
-    def width(self):
-        return self._width
-    
-    @width.setter
-    def width(self, value):
-        self._set_property('_width', value, self.widthChanged)
-    
-    @Property(int, notify=heightChanged)
-    def height(self):
-        return self._height
-    
-    @height.setter
-    def height(self, value):
-        self._set_property('_height', value, self.heightChanged)
     
     @Property(str, notify=valueColorChanged)
     def valueColor(self):
@@ -157,21 +116,17 @@ class EntityManager(QObject):
         return self._entities
     
     def add_entity(self, entity_id: str, title: str, value: str = "Unknown", 
-                   position: str = "top", alignment: str = "left",
-                   width: int = 150, height: int = 80,
+                   position: str = "top",
                    value_color: str = "#4A9EFF", background_color: str = "#80000000") -> EntityData:
         """Add a new entity to the manager"""
         
-        entity_data = EntityData()
-        entity_data.entityId = entity_id
-        entity_data.entityTitle = title
-        entity_data.entityValue = value
-        entity_data.position = position
-        entity_data.alignment = alignment
-        entity_data.width = width
-        entity_data.height = height
-        entity_data.valueColor = value_color
-        entity_data.backgroundColor = background_color
+        entity_data = EntityData(
+            entity_id=entity_id,
+            entity_title=title,
+            entity_value=value,
+            value_color=value_color,
+            background_color=background_color
+        )
         
         self._entities.append(entity_data)
         
@@ -260,14 +215,6 @@ class EntityManager(QObject):
             else:
                 position = "bottom"
             
-            # Map position to alignment
-            if "Left" in position_str:
-                alignment = "left"
-            elif "Right" in position_str:
-                alignment = "right"
-            else:
-                alignment = "center"
-            
             # Process items in this layout
             for item in items:
                 entities = item.entities or []
@@ -282,8 +229,7 @@ class EntityManager(QObject):
                         entity_id=entity_id,
                         title=title,
                         value="Loading...",
-                        position=position,
-                        alignment=alignment
+                        position=position
                     )
         
         self.logger.info(f"Loaded {len(self._entities)} entities from layout config")

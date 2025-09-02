@@ -1,0 +1,110 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+ColumnLayout {
+    id: root
+    
+    // Configuration properties
+    property bool use24HourFormat: true
+    property bool showSeconds: true
+    property bool showDayOfWeek: true
+    
+    spacing: 5
+
+    // Timer to update the time every second
+    Timer {
+        id: timeUpdateTimer
+        interval: 1000  // Update every second
+        running: true
+        repeat: true
+        onTriggered: {
+            // Force re-evaluation of time bindings
+            root.updateTime()
+        }
+    }
+
+    // Current time display
+    Text {
+        text: getCurrentTime()
+        color: "#FFFFFF"  // Fully opaque white
+        font.pixelSize: 18
+        font.bold: true
+        Layout.fillWidth: true
+        horizontalAlignment: Text.AlignRight
+    }
+
+    // Current date display
+    Text {
+        text: getCurrentDate()
+        color: "#FFFFFF"  // Fully opaque white
+        font.pixelSize: 14
+        Layout.fillWidth: true
+        horizontalAlignment: Text.AlignRight
+    }
+
+    // Day of week display
+    Text {
+        text: getCurrentDayOfWeek()
+        color: "#CCFFFFFF"  // Slightly transparent white
+        font.pixelSize: 12
+        Layout.fillWidth: true
+        horizontalAlignment: Text.AlignRight
+        visible: showDayOfWeek
+    }
+
+    function updateTime() {
+        // This function doesn't need to do anything,
+        // it just triggers re-evaluation of the text bindings
+    }
+
+    function getCurrentTime() {
+        var now = new Date();
+        var hours = now.getHours();
+        var minutes = now.getMinutes();
+        var seconds = now.getSeconds();
+        
+        if (use24HourFormat) {
+            // Format as HH:MM:SS or HH:MM
+            var timeStr = (hours < 10 ? "0" : "") + hours + ":" +
+                         (minutes < 10 ? "0" : "") + minutes;
+            
+            if (showSeconds) {
+                timeStr += ":" + (seconds < 10 ? "0" : "") + seconds;
+            }
+            
+            return timeStr;
+        } else {
+            // 12-hour format with AM/PM
+            var ampm = hours >= 12 ? 'PM' : 'AM';
+            hours = hours % 12;
+            hours = hours ? hours : 12; // the hour '0' should be '12'
+            
+            var timeStr = hours + ":" + (minutes < 10 ? "0" : "") + minutes;
+            
+            if (showSeconds) {
+                timeStr += ":" + (seconds < 10 ? "0" : "") + seconds;
+            }
+            
+            return timeStr + " " + ampm;
+        }
+    }
+
+    function getCurrentDate() {
+        var now = new Date();
+        var year = now.getFullYear();
+        var month = now.getMonth() + 1; // getMonth() returns 0-11
+        var day = now.getDate();
+        
+        // Format as YYYY-MM-DD
+        return year + "-" +
+               (month < 10 ? "0" : "") + month + "-" +
+               (day < 10 ? "0" : "") + day;
+    }
+
+    function getCurrentDayOfWeek() {
+        var now = new Date();
+        var days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+        return days[now.getDay()];
+    }
+}

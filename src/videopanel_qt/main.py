@@ -262,8 +262,11 @@ def main():
         base_directory="."
     )
     
-    # Connect playlist manager to media handler
+    # Connect playlist manager to media handler and fan-out callback
     media_handler.set_playlist_manager(playlist_manager)
+    def _fanout_new_playlist(name: str, items: list[VideoItem]):
+        media_handler.on_new_playlist(name, items)
+    playlist_manager.on_new_playlist(_fanout_new_playlist)
     
     # Load entities from layout configuration
     entity_manager.load_from_layout_config(layout_config)
@@ -316,6 +319,9 @@ def main():
     
     # Make entity manager available to QML
     engine.rootContext().setContextProperty("entityManager", entity_manager)
+
+    # Expose PlaylistManager directly to QML
+    engine.rootContext().setContextProperty("playlistManager", playlist_manager)
     
     # Get the QML directory inside the package
     qml_dir = os.path.join(os.path.dirname(__file__), "qml")

@@ -18,6 +18,7 @@ import threading
 from copy import deepcopy
 
 from .exceptions import InvalidConfigurationException
+from PySide6.QtCore import QObject, Signal, Slot, Property, QMetaObject, Qt
 
 # Configure logging
 logger = logging.getLogger(__name__)
@@ -131,7 +132,7 @@ class HomeAssistantService:
         return sunrise, sunset
 
 
-class PlaylistManager:
+class PlaylistManager(QObject):
     """
     Manages video playlists with scheduling and automatic playlist switching.
     
@@ -141,6 +142,10 @@ class PlaylistManager:
     SUNSET_REGEX = re.compile(r'^sunset([+-]\d{2}:\d{2}:\d{2})?$', re.IGNORECASE)
     SUNRISE_REGEX = re.compile(r'^sunrise([+-]\d{2}:\d{2}:\d{2})?$', re.IGNORECASE)
     
+    # Signals for QML bindings
+    currentPlaylistNameChanged = Signal()
+    itemsChanged = Signal()
+
     def __init__(self, configuration: Dict[str, Any], home_assistant_service: HomeAssistantService, 
                  base_directory: str = "."):
         """
@@ -151,6 +156,7 @@ class PlaylistManager:
             home_assistant_service: Service for sunrise/sunset calculations
             base_directory: Base directory for relative paths
         """
+        super().__init__()
         self.configuration = configuration
         self.home_assistant_service = home_assistant_service
         self.base_directory = Path(base_directory).resolve()
@@ -162,6 +168,31 @@ class PlaylistManager:
         self.playlist_schedule: Optional[PlaylistSchedule] = None
         self.current_playlist_items: List[VideoItem] = []
         self.playlist_path: str = ""
+        self._last_emitted_playlist_name: Optional[str] = None
+
+    # QML-facing property for current playlist name
+    @Property(str, notify=currentPlaylistNameChanged)
+    def currentPlaylistName(self) -> str:
+        if self.current_playlist:
+            return self.current_playlist.name or ""
+        return ""
+
+    # QML-facing slot to get a playlist item title
+    @Slot(int, result=str)
+    def get_playlist_item_title(self, index: int) -> str:
+        """
+        Get the title of a playlist item by index.
+        """
+        if self.current_playlist is None or not self.current_playlist_items:
+            return "No current playlist available"
+        if index < 0 or index >= len(self.current_playlist_items):
+            return "Invalid playlist status"
+        return self.current_playlist_items[index].get_title()
+
+    # QML-facing slot to expose playlist file path
+    @Slot(result=str)
+    def getPlaylistPath(self) -> str:
+        return self.get_playlist_path()
     
     @property
     def playlist_schedule_prop(self) -> Optional[PlaylistSchedule]:
@@ -192,23 +223,11 @@ class PlaylistManager:
         random.shuffle(self.current_playlist_items)
         return self.current_playlist_items
     
-    def get_playlist_item_title(self, index: int) -> str:
-        """
-        Get the title of a playlist item by index.
-        
-        Args:
-            index: Index of the playlist item
-            
-        Returns:
-            Title of the playlist item or error message
-        """
-        if self.current_playlist is None or not self.current_playlist_items:
-            return "No current playlist available"
-        
-        if index >= len(self.current_playlist_items):
-            return "Invalid playlist status"
-        
-        return self.current_playlist_items[index].get_title()
+    # Internal helper to emit change signals safely on the Qt thread
+    @Slot()
+    def _emitChangeSignals(self) -> None:
+        self.currentPlaylistNameChanged.emit()
+        self.itemsChanged.emit()
     
     async def initialize(self) -> None:
         """
@@ -331,14 +350,25 @@ class PlaylistManager:
             self.current_playlist = ordered_playlists[-1]
         
         # Notify about new playlist
-        if self.current_playlist is not None and self._new_playlist_action is not None:
+        if self.current_playlist is not None:
             current_items = self.get_current_playlist_items()
-            if current_items:
-                # Support callbacks that accept either (name, items) or just (items)
+            # Fire Python callback if set (legacy API)
+            if self._new_playlist_action and current_items:
                 try:
                     self._new_playlist_action(self.current_playlist.name, current_items)
                 except TypeError:
                     self._new_playlist_action(current_items)
+
+            # Emit QML signals if playlist name changed or items updated
+            new_name = self.current_playlist.name if self.current_playlist else None
+            should_emit = (new_name != self._last_emitted_playlist_name) or True
+            self._last_emitted_playlist_name = new_name
+            if should_emit:
+                if threading.current_thread() is threading.main_thread():
+                    self._emitChangeSignals()
+                else:
+                    # Queue emission on the QObject's thread
+                    QMetaObject.invokeMethod(self, "_emitChangeSignals", Qt.QueuedConnection)
         
         # Find next playlist
         if self.current_playlist:

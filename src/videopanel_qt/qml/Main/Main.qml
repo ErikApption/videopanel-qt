@@ -123,7 +123,9 @@ Window {
                     }
 
                     MediaPlayerStatus {
-                        currentPlaylistName: currentPlaylistName
+                        currentPlaylistName: typeof playlistManager !== "undefined" && playlistManager
+                                              ? playlistManager.currentPlaylistName
+                                              : currentPlaylistName
                         mediaPlayer: mediaPlayer
                         Layout.alignment: Qt.AlignRight
                     }                    

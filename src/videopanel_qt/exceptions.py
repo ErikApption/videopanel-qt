@@ -31,3 +31,8 @@ class VideoFileNotFoundException(PlaylistException):
 class ScheduleCalculationException(PlaylistException):
     """Exception raised when schedule calculation fails."""
     pass
+
+
+class HomeAssistantConfigNotFoundException(InvalidConfigurationException):
+    """Raised when the Home Assistant configuration file (homeassistant.yaml) is not found."""
+    pass

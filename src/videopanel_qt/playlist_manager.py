@@ -395,8 +395,11 @@ class PlaylistManager(QObject):
             delay = (self._next_playlist.actual_start_time - now).total_seconds()
             if delay > 0:
                 self._timer = threading.Timer(delay, self._make_schedule_internal)
+                # Mark timer thread as daemon so it won't block application/test process exit
+                # Tests were previously hanging because non-daemon Timer threads keep Python alive.
+                self._timer.daemon = True
                 self._timer.start()
-                logger.info(f"Next playlist '{self._next_playlist.name}' scheduled in {delay} seconds")
+                logger.info(f"Next playlist '{self._next_playlist.name}' scheduled in {delay} seconds (daemon timer)")
         
         return schedule
     

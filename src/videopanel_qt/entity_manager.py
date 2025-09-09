@@ -4,8 +4,10 @@ Entity Manager for dynamically creating and managing Home Assistant entities in 
 
 import logging
 from typing import List, Dict, Any, Optional
+from pathlib import Path
 from PySide6.QtCore import QObject, Signal, Property, QTimer
 from PySide6.QtQml import qmlRegisterType
+import yaml
 
 # Import for type hints
 if True:  # TYPE_CHECKING equivalent
@@ -99,6 +101,34 @@ class EntityManager(QObject):
         self._update_timer = QTimer()
         self._update_timer.timeout.connect(self._update_entities)
         self._update_timer.start(5000)  # Update every 5 seconds
+
+        # Attempt to load Home Assistant configuration file
+        # Raises a specific exception if the file is missing
+        from .exceptions import HomeAssistantConfigNotFoundException
+        config_path = Path("homeassistant.yaml")
+        if not config_path.exists():
+            raise HomeAssistantConfigNotFoundException(
+                f"Home Assistant configuration file not found: {config_path.resolve()}"
+            )
+        try:
+            with config_path.open("r", encoding="utf-8") as f:
+                # Store parsed YAML (can be used later for real integration)
+                ha_connection = yaml.safe_load(f)
+                self._ha_host = ha_connection["HomeAssistant"]["Instance"]
+                self._ha_key = ha_connection["HomeAssistant"]["ApiKey"]
+
+                if not self._ha_host or not self._ha_key:
+                    raise HomeAssistantConfigNotFoundException(
+                        f"Home Assistant configuration file is missing required fields: {config_path.resolve()}"
+                    )
+                print(f"Connecting to Home Assistant at {self._ha_host}")
+        except yaml.YAMLError as e:
+            # Re-raise as InvalidConfigurationException to keep consistent style
+            from .exceptions import InvalidConfigurationException
+            raise InvalidConfigurationException(
+                f"Failed parsing Home Assistant configuration at {config_path.resolve()}: {e}"
+            ) from e
+
     
     @Property('QVariantList', notify=topEntitiesChanged)
     def topEntities(self):
@@ -142,26 +172,7 @@ class EntityManager(QObject):
         self.logger.info(f"Added entity: {entity_id} ({title}) to {position} position")
         
         return entity_data
-    
-    def remove_entity(self, entity_id: str):
-        """Remove an entity by ID"""
-        entities_to_remove = [e for e in self._entities if e.entityId == entity_id]
-        
-        for entity in entities_to_remove:
-            self._entities.remove(entity)
-            
-            if entity in self._top_entities:
-                self._top_entities.remove(entity)
-                self.topEntitiesChanged.emit()
-            
-            if entity in self._bottom_entities:
-                self._bottom_entities.remove(entity)
-                self.bottomEntitiesChanged.emit()
-        
-        if entities_to_remove:
-            self.entitiesChanged.emit()
-            self.logger.info(f"Removed entity: {entity_id}")
-    
+      
     def update_entity(self, entity_id: str, title: str = None, value: str = None, 
                       value_color: str = None):
         """Update an existing entity's data"""

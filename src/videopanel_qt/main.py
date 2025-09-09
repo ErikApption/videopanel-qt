@@ -215,7 +215,7 @@ def main():
     logger = logging.getLogger(__name__)
 
     loader = ConfigLoader()
-    app_settings, layout_config = loader.load_all()  # Validates automatically    
+    layout_config = loader.load_layout_config()  # Validates automatically    
     
     # Parse command line arguments
     parser = argparse.ArgumentParser(description='Video Panel Qt Application')

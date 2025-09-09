@@ -30,21 +30,6 @@ class HomeAssistantConfig(BaseModel):
             raise ValueError('API key cannot be empty')
         return v
 
-
-class AppSettings(BaseModel):
-    """Application settings configuration."""
-    model_config = ConfigDict(populate_by_name=True)
-    
-    home_assistant: HomeAssistantConfig = Field(..., alias='HomeAssistant')
-
-    @classmethod
-    def load_from_yaml(cls, file_path: Union[str, Path]) -> 'AppSettings':
-        """Load app settings from YAML file."""
-        with open(file_path, 'r', encoding='utf-8') as file:
-            data = yaml.safe_load(file)
-        return cls(**data)
-
-
 class URLRotationItem(BaseModel):
     """Configuration for URL rotation item."""
     model_config = ConfigDict(populate_by_name=True)
@@ -149,13 +134,7 @@ class ConfigLoader:
     def __init__(self, config_dir: Union[str, Path] = '.'):
         """Initialize with configuration directory path."""
         self.config_dir = Path(config_dir)
-    
-    def load_app_settings(self, filename: str = 'appsettings.secrets.yaml') -> AppSettings:
-        """Load and validate application settings."""
-        file_path = self.config_dir / filename
-        if not file_path.exists():
-            raise FileNotFoundError(f"App settings file not found: {file_path}")
-        return AppSettings.load_from_yaml(file_path)
+   
     
     def load_layout_config(self, filename: str = 'layout.yaml') -> LayoutConfig:
         """Load and validate layout configuration."""
@@ -163,24 +142,10 @@ class ConfigLoader:
         if not file_path.exists():
             raise FileNotFoundError(f"Layout config file not found: {file_path}")
         return LayoutConfig.load_from_yaml(file_path)
-    
-    def load_all(self) -> tuple[AppSettings, LayoutConfig]:
-        """Load and validate all configuration files."""
-        return (
-            self.load_app_settings(),
-            self.load_layout_config()
-        )
-    
+        
     def validate_configs(self) -> dict[str, bool]:
         """Validate all configuration files and return validation status."""
-        results = {}
-        
-        try:
-            self.load_app_settings()
-            results['app_settings'] = True
-        except Exception as e:
-            results['app_settings'] = False
-            results['app_settings_error'] = str(e)
+        results = {}    
         
         try:
             self.load_layout_config()
@@ -212,7 +177,7 @@ if __name__ == "__main__":
                 print(f"❌ {config_name}: Invalid - {error_msg}")
         
         if all(v for k, v in validation_results.items() if not k.endswith('_error')):
-            app_settings, layout_config = loader.load_all()
+            app_settings, layout_config = loader.load_layout()
             print("\n🎉 All configurations are valid and loaded successfully!")
             
             # Show some stats

@@ -89,12 +89,17 @@ class EntityManager(QObject):
     entitiesChanged = Signal()
     topEntitiesChanged = Signal()
     bottomEntitiesChanged = Signal()
+    topSlotsChanged = Signal()
+    bottomSlotsChanged = Signal()
     
     def __init__(self, parent=None):
         super().__init__(parent)
         self._entities: List[EntityData] = []
         self._top_entities: List[EntityData] = []
         self._bottom_entities: List[EntityData] = []
+        # Each slot item is a dict like { 'type': 'homeassistant'|'datetime'|'mediaplayer', 'props': {..} }
+        self._top_slots = []
+        self._bottom_slots = []
         self.logger = logging.getLogger(__name__)
         
         # Timer for periodic updates
@@ -128,6 +133,30 @@ class EntityManager(QObject):
             raise InvalidConfigurationException(
                 f"Failed parsing Home Assistant configuration at {config_path.resolve()}: {e}"
             ) from e
+
+    # -------- Slot-based control (3 items for top and bottom) --------
+    @Property('QVariantList', notify=topSlotsChanged)
+    def topSlots(self):
+        """List of 0-3 slot descriptors for the top bar."""
+        return self._top_slots
+
+    @Property('QVariantList', notify=bottomSlotsChanged)
+    def bottomSlots(self):
+        """List of 0-3 slot descriptors for the bottom bar."""
+        return self._bottom_slots
+
+    def set_top_slots(self, slots: List[Dict[str, Any]]):
+        """Set the top bar slots. Each slot is a dict with keys: 'type' and optional 'props'."""
+        # Keep only first 3 and make shallow copies to avoid accidental external mutation
+        self._top_slots = [dict(s) for s in (slots or [])][:3]
+        self.topSlotsChanged.emit()
+        self.logger.info(f"Configured top slots: {self._top_slots}")
+
+    def set_bottom_slots(self, slots: List[Dict[str, Any]]):
+        """Set the bottom bar slots. Each slot is a dict with keys: 'type' and optional 'props'."""
+        self._bottom_slots = [dict(s) for s in (slots or [])][:3]
+        self.bottomSlotsChanged.emit()
+        self.logger.info(f"Configured bottom slots: {self._bottom_slots}")
 
     
     @Property('QVariantList', notify=topEntitiesChanged)
@@ -244,6 +273,21 @@ class EntityManager(QObject):
                     )
         
         self.logger.info(f"Loaded {len(self._entities)} entities from layout config")
+        # Initialize default slots from first three in each group
+        def _to_slot(e: EntityData) -> Dict[str, Any]:
+            return {
+                'type': 'homeassistant',
+                'props': {
+                    'entityId': e.entityId,
+                    'entityTitle': e.entityTitle,
+                    'entityValue': e.entityValue,
+                    'valueColor': e.valueColor,
+                    'backgroundColor': e.backgroundColor,
+                }
+            }
+
+        self.set_top_slots([_to_slot(e) for e in self._top_entities[:3]])
+        self.set_bottom_slots([_to_slot(e) for e in self._bottom_entities[:3]])
     
     def _update_entities(self):
         """Periodic update of entity values (placeholder for real Home Assistant integration)"""

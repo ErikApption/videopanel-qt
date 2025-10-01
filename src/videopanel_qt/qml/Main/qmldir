@@ -1,3 +1,6 @@
 module Main
 Main 254.0 Main.qml
 DateTimeStatus 1.0 DateTimeStatus.qml
+MediaPlayerStatus 1.0 MediaPlayerStatus.qml
+HomeAssistantEntity 1.0 HomeAssistantEntity.qml
+SlotItem 1.0 SlotItem.qml

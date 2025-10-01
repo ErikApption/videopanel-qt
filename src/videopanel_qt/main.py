@@ -270,6 +270,18 @@ def main():
     
     # Load entities from layout configuration
     entity_manager.load_from_layout_config(layout_config)
+    # Configure default slots from loaded entities, but you can override below
+    # Example override: set explicit slots (uncomment to customize)
+    # entity_manager.set_top_slots([
+    #     { 'type': 'homeassistant', 'props': { 'entityId': 'sensor.temperature_living', 'entityTitle': 'Living Temp' } },
+    #     { 'type': 'datetime' },
+    #     { 'type': 'mediaplayer' }
+    # ])
+    # entity_manager.set_bottom_slots([
+    #     { 'type': 'homeassistant', 'props': { 'entityId': 'sensor.humidity_living', 'entityTitle': 'Living Hum' } },
+    #     { 'type': 'homeassistant', 'props': { 'entityId': 'binary_sensor.front_door', 'entityTitle': 'Front Door' } },
+    #     { 'type': 'homeassistant', 'props': { 'entityId': 'sensor.uv_index', 'entityTitle': 'UV Index' } }
+    # ])
     
     # Initialize playlist manager synchronously and fail fast if it doesn't initialize
     try:

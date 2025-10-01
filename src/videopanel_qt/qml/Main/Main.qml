@@ -78,57 +78,21 @@ Window {
                 height: parent.height * 0.15
                 color: "#80000000"  // Semi-transparent black (50% opacity)
 
-                // Home Assistant Entities Panel - Dynamic from Python
+                // Top bar: 3 configurable slots from Python
                 RowLayout {
                     anchors.fill: parent
                     anchors.margins: 10
-                    spacing: 0  // No spacing, we'll use spacers
+                    spacing: 10
 
-                    Item {
-                        Layout.fillWidth: true  // Spacer
+                    Item { Layout.fillWidth: true; Layout.preferredWidth: 1;
+                        SlotItem { anchors.fill: parent; position: "top"; slotIndex: 0; mediaPlayer: mediaPlayer; playlistManager: playlistManager; currentPlaylistName: currentPlaylistName }
                     }
-
-                    // Dynamic entities from Python
-                    Repeater {
-                        model: entityManager ? entityManager.topEntities : []
-                        
-                        delegate: HomeAssistantEntity {
-                            entityId: modelData.entityId
-                            entityTitle: modelData.entityTitle
-                            entityValue: modelData.entityValue
-                            width: 150
-                            height: 80
-                            valueColor: modelData.valueColor
-                            backgroundColor: modelData.backgroundColor
-                            Layout.alignment: Qt.AlignLeft
-                        }
+                    Item { Layout.fillWidth: true; Layout.preferredWidth: 1;
+                        SlotItem { anchors.fill: parent; position: "top"; slotIndex: 1; mediaPlayer: mediaPlayer; playlistManager: playlistManager; currentPlaylistName: currentPlaylistName }
                     }
-
-                    // Add spacers between entities based on alignment
-                    Item {
-                        Layout.fillWidth: true  // Spacer
-                        visible: entityManager && entityManager.topEntities.length > 0
+                    Item { Layout.fillWidth: true; Layout.preferredWidth: 1;
+                        SlotItem { anchors.fill: parent; position: "top"; slotIndex: 2; mediaPlayer: mediaPlayer; playlistManager: playlistManager; currentPlaylistName: currentPlaylistName }
                     }
-
-                    // Date and Time display component
-                    // Configuration options:
-                    // - use24HourFormat: true/false (24h vs 12h with AM/PM)
-                    // - showSeconds: true/false (show/hide seconds)
-                    // - showDayOfWeek: true/false (show/hide day name)
-                    DateTimeStatus {
-                        use24HourFormat: true
-                        showSeconds: true
-                        showDayOfWeek: true
-                        Layout.alignment: Qt.AlignRight
-                    }
-
-                    MediaPlayerStatus {
-                        currentPlaylistName: typeof playlistManager !== "undefined" && playlistManager
-                                              ? playlistManager.currentPlaylistName
-                                              : currentPlaylistName
-                        mediaPlayer: mediaPlayer
-                        Layout.alignment: Qt.AlignRight
-                    }                    
                 }
             }
 
@@ -141,47 +105,20 @@ Window {
                 height: parent.height * 0.15
                 color: "#80000000"  // Semi-transparent black (50% opacity)
 
-                // Home Assistant Entities Panel - Dynamic from Python
+                // Bottom bar: 3 configurable slots from Python
                 RowLayout {
-                    anchors.fill: parent  // Fill the entire rectangle
-                    anchors.margins: 10   // Optional: add some margins
-                    spacing: 0  // No spacing, we'll use spacers
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    spacing: 10
 
-                    // Dynamic entities from Python for bottom row
-                    Repeater {
-                        model: entityManager ? entityManager.bottomEntities : []
-                        
-                        delegate: Item {
-                            Layout.fillWidth: true
-                            Layout.preferredWidth: 150
-                            
-                            HomeAssistantEntity {
-                                anchors.centerIn: parent
-                                entityId: modelData.entityId
-                                entityTitle: modelData.entityTitle
-                                entityValue: modelData.entityValue
-                                width: 150
-                                height: 80
-                                valueColor: modelData.valueColor
-                                backgroundColor: modelData.backgroundColor
-                            }
-                        }
+                    Item { Layout.fillWidth: true; Layout.preferredWidth: 1;
+                        SlotItem { anchors.fill: parent; position: "bottom"; slotIndex: 0; mediaPlayer: mediaPlayer; playlistManager: playlistManager; currentPlaylistName: currentPlaylistName }
                     }
-
-                    // Add spacers if no entities or for layout
-                    Item {
-                        Layout.fillWidth: true
-                        visible: !entityManager || entityManager.bottomEntities.length === 0
-                        
-                        // Fallback content when no entities are loaded
-                        Text {
-                            anchors.centerIn: parent
-                            text: "No entities configured"
-                            color: "#FFFFFF"
-                            font.family: globalFontConfig.family
-                            font.pixelSize: globalFontConfig.uiSize
-                            visible: !entityManager || entityManager.bottomEntities.length === 0
-                        }
+                    Item { Layout.fillWidth: true; Layout.preferredWidth: 1;
+                        SlotItem { anchors.fill: parent; position: "bottom"; slotIndex: 1; mediaPlayer: mediaPlayer; playlistManager: playlistManager; currentPlaylistName: currentPlaylistName }
+                    }
+                    Item { Layout.fillWidth: true; Layout.preferredWidth: 1;
+                        SlotItem { anchors.fill: parent; position: "bottom"; slotIndex: 2; mediaPlayer: mediaPlayer; playlistManager: playlistManager; currentPlaylistName: currentPlaylistName }
                     }
                 }
             }

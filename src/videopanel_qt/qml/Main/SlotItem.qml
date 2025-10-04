@@ -21,14 +21,15 @@ Item {
         return slotIndex >= 0 && slotIndex < arr.length ? arr[slotIndex] : null;
     }
 
-    // Home Assistant entity view
+    // Home Assistant entity view (bind directly to live QObject)
     HomeAssistantEntity {
         anchors.centerIn: parent
         visible: getSlot() && getSlot().type === "homeassistant"
+        property var _obj: (entityManager && getSlot() && getSlot().props) ? entityManager.getEntityObject(getSlot().props.entityId) : null
         entityId: getSlot() && getSlot().props ? getSlot().props.entityId : ""
-        entityTitle: getSlot() && getSlot().props ? getSlot().props.entityTitle : ""
-        entityValue: getSlot() && getSlot().props ? getSlot().props.entityValue : ""
-        valueColor: getSlot() && getSlot().props ? getSlot().props.valueColor : "#4A9EFF"
+        entityTitle: _obj ? _obj.entityTitle : (getSlot() && getSlot().props ? getSlot().props.entityTitle : "")
+        entityValue: _obj ? _obj.entityValue : (getSlot() && getSlot().props ? getSlot().props.entityValue : "")
+        valueColor: _obj ? _obj.valueColor : (getSlot() && getSlot().props ? getSlot().props.valueColor : "#4A9EFF")
         backgroundColor: getSlot() && getSlot().props ? getSlot().props.backgroundColor : "#80000000"
         width: 220
         height: 90

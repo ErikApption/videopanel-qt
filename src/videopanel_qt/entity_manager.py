@@ -9,9 +9,14 @@ import json
 from urllib import request, error
 import asyncio
 import ssl
-import websockets
+try:
+    import websockets  # type: ignore
+    _HAS_WEBSOCKETS = True
+except Exception:
+    websockets = None  # type: ignore
+    _HAS_WEBSOCKETS = False
 from pathlib import Path
-from PySide6.QtCore import QObject, Signal, Property, QTimer
+from PySide6.QtCore import QObject, Signal, Property, QTimer, Slot
 from PySide6.QtQml import qmlRegisterType
 import yaml
 
@@ -140,8 +145,15 @@ class EntityManager(QObject):
                 f"Failed parsing Home Assistant configuration at {config_path.resolve()}: {e}"
             ) from e
 
-        # Start websocket client in background
-        QTimer.singleShot(0, self._start_ws_background)
+        # Start websocket client in background if available, else fall back to periodic REST fetch
+        if _HAS_WEBSOCKETS:
+            QTimer.singleShot(0, self._start_ws_background)
+        else:
+            self.logger.warning("websockets package not available; falling back to periodic REST updates.")
+            self._poll_timer = QTimer()
+            self._poll_timer.timeout.connect(self._do_fetch_and_schedule_apply)
+            self._poll_timer.start(10000)
+            QTimer.singleShot(0, self._do_fetch_and_schedule_apply)
 
     # ---------- WebSocket connection management ----------
     def cleanup(self) -> None:
@@ -290,7 +302,8 @@ class EntityManager(QObject):
         self._last_states = states or {}
         for entity in self._entities:
             eid = entity.entityId
-            entry = states.get(eid)
+            base_id, attr_path = self._split_entity_and_attribute(eid)
+            entry = states.get(base_id)
             if not entry:
                 # Optionally mark as unavailable; for now, leave last value
                 continue
@@ -304,34 +317,67 @@ class EntityManager(QObject):
             if friendly_name:
                 entity.entityTitle = str(friendly_name)
 
-            # Compose display value
-            display_value = str(state)
-            if unit and state not in ("on", "off", "unknown", "unavailable"):
-                display_value = f"{state} {unit}"
+            # Compose display value (supports attribute path like sun.sun.attribute.next_setting)
+            display_value: str
+            if attr_path:
+                value = attrs
+                for key in attr_path:
+                    if isinstance(value, dict):
+                        value = value.get(key)
+                    else:
+                        value = None
+                        break
+                display_value = "" if value is None else str(value)
+            else:
+                display_value = str(state)
+                if unit and state not in ("on", "off", "unknown", "unavailable"):
+                    display_value = f"{state} {unit}"
             entity.entityValue = display_value
 
             # Basic coloring heuristics
-            if eid.startswith("binary_sensor.") or eid.startswith("switch.") or str(state).lower() in ("on", "off"):
+            if (not attr_path) and (eid.startswith("binary_sensor.") or eid.startswith("switch.")) or (not attr_path and str(state).lower() in ("on", "off")):
                 entity.valueColor = "#FFC107" if str(state).lower() == "on" else "#757575"
             elif device_class == "temperature":
                 entity.valueColor = "#4A9EFF"
             elif device_class == "humidity":
                 entity.valueColor = "#4CAF50"
 
+        # Also refresh slot descriptors so QML getSlot().props sees new values
+        self._rebuild_slots_emit()
+
+    def _split_entity_and_attribute(self, eid: str) -> tuple[str, Optional[list[str]]]:
+        """Split IDs like 'sun.sun.attribute.next_setting' into ('sun.sun', ['next_setting']).
+        Returns (base_entity_id, attribute_path_list or None).
+        """
+        token = ".attribute."
+        if token in eid:
+            base, path = eid.split(token, 1)
+            # Allow nested attribute path like a.b.c
+            return base, path.split(".") if path else []
+        return eid, None
+
     def _apply_state_update_single(self, new_state: Dict[str, Any]) -> None:
-        eid = new_state.get("entity_id")
-        if not eid:
+        base_id = new_state.get("entity_id")
+        if not base_id:
             return
         entry = {
             "state": new_state.get("state"),
             "attributes": new_state.get("attributes", {})
         }
-        self._last_states[eid] = entry
-        self._apply_state_updates({eid: entry})
+        # Update cache
+        if isinstance(self._last_states, dict):
+            self._last_states[base_id] = entry
+        # Recompute for all EntityData that reference this base entity (with or without attributes)
+        affected_states: Dict[str, Any] = {base_id: entry}
+        QTimer.singleShot(0, lambda s=affected_states: self._apply_state_updates(s))
 
     def _do_fetch_and_schedule_apply(self) -> None:
-        # Kept for initial fetch usage if needed elsewhere
-        states = self._fetch_states_from_home_assistant()
+        """Fetch current states once via REST and apply on the Qt thread."""
+        try:
+            states = self._fetch_states_from_home_assistant()
+        except Exception as e:
+            self.logger.warning(f"Failed to fetch initial states: {e}")
+            states = {}
         QTimer.singleShot(0, lambda s=states: self._apply_state_updates(s))
 
     # -------- Slot-based control (3 items for top and bottom) --------
@@ -426,6 +472,11 @@ class EntityManager(QObject):
             if entity.entityId == entity_id:
                 return entity
         return None
+
+    @Slot(str, result=QObject)
+    def getEntityObject(self, entity_id: str):
+        """QML-accessible: return the EntityData QObject for a given ID or null."""
+        return self.get_entity(entity_id)
     
     def clear_entities(self):
         """Clear all entities"""
@@ -474,22 +525,27 @@ class EntityManager(QObject):
         
         self.logger.info(f"Loaded {len(self._entities)} entities from layout config")
         # Initialize default slots from first three in each group
-        def _to_slot(e: EntityData) -> Dict[str, Any]:
-            return {
-                'type': 'homeassistant',
-                'props': {
-                    'entityId': e.entityId,
-                    'entityTitle': e.entityTitle,
-                    'entityValue': e.entityValue,
-                    'valueColor': e.valueColor,
-                    'backgroundColor': e.backgroundColor,
-                }
-            }
-
-        self.set_top_slots([_to_slot(e) for e in self._top_entities[:3]])
-        self.set_bottom_slots([_to_slot(e) for e in self._bottom_entities[:3]])
+        self._rebuild_slots_emit()
         # Refresh values now that entities are known
         self._update_entities()
+
+    def _slot_from_entity(self, e: EntityData) -> Dict[str, Any]:
+        return {
+            'type': 'homeassistant',
+            'props': {
+                'entityId': e.entityId,
+                'entityTitle': e.entityTitle,
+                'entityValue': e.entityValue,
+                'valueColor': e.valueColor,
+                'backgroundColor': e.backgroundColor,
+            }
+        }
+
+    def _rebuild_slots_emit(self) -> None:
+        self._top_slots = [self._slot_from_entity(e) for e in self._top_entities[:3]]
+        self._bottom_slots = [self._slot_from_entity(e) for e in self._bottom_entities[:3]]
+        self.topSlotsChanged.emit()
+        self.bottomSlotsChanged.emit()
     
     def _update_entities(self):
         """No-op; websocket now drives updates. Left for compatibility if called elsewhere."""

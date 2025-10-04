@@ -4,6 +4,12 @@ Entity Manager for dynamically creating and managing Home Assistant entities in 
 
 import logging
 from typing import List, Dict, Any, Optional
+import threading
+import json
+from urllib import request, error
+import asyncio
+import ssl
+import websockets
 from pathlib import Path
 from PySide6.QtCore import QObject, Signal, Property, QTimer
 from PySide6.QtQml import qmlRegisterType
@@ -100,16 +106,17 @@ class EntityManager(QObject):
         # Each slot item is a dict like { 'type': 'homeassistant'|'datetime'|'mediaplayer', 'props': {..} }
         self._top_slots = []
         self._bottom_slots = []
+
         self.logger = logging.getLogger(__name__)
-        
-        # Timer for periodic updates
-        self._update_timer = QTimer()
-        self._update_timer.timeout.connect(self._update_entities)
-        self._update_timer.start(5000)  # Update every 5 seconds
+        # Background websocket state
+        self._ws_thread = None
+        self._ws_loop = None
+        self._ws_stop = threading.Event()
+        self._last_states = {}
 
         # Attempt to load Home Assistant configuration file
         # Raises a specific exception if the file is missing
-        from .exceptions import HomeAssistantConfigNotFoundException
+        from .exceptions import HomeAssistantConfigNotFoundException, InvalidConfigurationException
         config_path = Path("homeassistant.yaml")
         if not config_path.exists():
             raise HomeAssistantConfigNotFoundException(
@@ -129,10 +136,203 @@ class EntityManager(QObject):
                 print(f"Connecting to Home Assistant at {self._ha_host}")
         except yaml.YAMLError as e:
             # Re-raise as InvalidConfigurationException to keep consistent style
-            from .exceptions import InvalidConfigurationException
             raise InvalidConfigurationException(
                 f"Failed parsing Home Assistant configuration at {config_path.resolve()}: {e}"
             ) from e
+
+        # Start websocket client in background
+        QTimer.singleShot(0, self._start_ws_background)
+
+    # ---------- WebSocket connection management ----------
+    def cleanup(self) -> None:
+        """Stop background websocket loop."""
+        self._ws_stop.set()
+        if self._ws_loop and self._ws_loop.is_running():
+            self._ws_loop.call_soon_threadsafe(lambda: None)
+        if self._ws_thread and self._ws_thread.is_alive():
+            self._ws_thread.join(timeout=2)
+
+    def _start_ws_background(self) -> None:
+        if self._ws_thread and self._ws_thread.is_alive():
+            return
+        self._ws_thread = threading.Thread(target=self._ws_thread_main, name="HAWebSocket", daemon=True)
+        self._ws_thread.start()
+
+    def _ws_thread_main(self) -> None:
+        self._ws_loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(self._ws_loop)
+        try:
+            self._ws_loop.run_until_complete(self._ws_run_forever())
+        finally:
+            try:
+                pending = asyncio.all_tasks(self._ws_loop)
+                for t in pending:
+                    t.cancel()
+                self._ws_loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
+            except Exception:
+                pass
+            self._ws_loop.close()
+
+    async def _ws_run_forever(self) -> None:
+        """Connect to HA websocket, authenticate, get initial states, subscribe to events, and loop with reconnects."""
+        # Convert http(s) to ws(s)
+        base = self._ha_host.rstrip('/')
+        ws_url = base.replace('http://', 'ws://').replace('https://', 'wss://') + "/api/websocket"
+        ssl_ctx = None
+        if ws_url.startswith("wss://"):
+            ssl_ctx = ssl.create_default_context()
+
+        backoff = 1
+        while not self._ws_stop.is_set():
+            try:
+                async with websockets.connect(ws_url, ssl=ssl_ctx, ping_interval=20, ping_timeout=20) as ws:
+                    self.logger.info("Connected to Home Assistant websocket")
+                    # Auth flow
+                    hello = await ws.recv()
+                    # Send auth
+                    await ws.send(json.dumps({"type": "auth", "access_token": self._ha_key}))
+                    auth_raw = await ws.recv()
+                    try:
+                        auth_msg = json.loads(auth_raw)
+                    except Exception:
+                        auth_msg = {"type": "unknown", "raw": auth_raw}
+                    if auth_msg.get("type") != "auth_ok":
+                        self.logger.error(f"Home Assistant auth failed: {auth_msg}")
+                        await asyncio.sleep(5)
+                        continue
+
+                    # Request initial states via REST once (keeps code simple)
+                    await self._ws_fetch_initial_states()
+
+                    # Subscribe to state_changed events
+                    msg_id = 1
+                    await ws.send(json.dumps({
+                        "id": msg_id,
+                        "type": "subscribe_events",
+                        "event_type": "state_changed"
+                    }))
+                    msg_id += 1
+
+                    backoff = 1  # reset backoff after successful connect
+                    # Read loop
+                    while not self._ws_stop.is_set():
+                        try:
+                            message = await asyncio.wait_for(ws.recv(), timeout=30)
+                        except asyncio.TimeoutError:
+                            # Keep the loop alive; pings handled by websockets
+                            continue
+                        if not message:
+                            continue
+                        try:
+                            evt = json.loads(message)
+                        except Exception:
+                            continue
+                        # Process event
+                        event = evt.get("event") or {}
+                        if event.get("event_type") == "state_changed":
+                            data = event.get("data") or {}
+                            new_state = data.get("new_state") or {}
+                            eid = new_state.get("entity_id")
+                            if not eid:
+                                continue
+                            # Update single entity on Qt thread
+                            QTimer.singleShot(0, lambda s=new_state: self._apply_state_update_single(s))
+            except Exception as e:
+                if self._ws_stop.is_set():
+                    break
+                self.logger.warning(f"WS connection error, retrying: {e}")
+                await asyncio.sleep(min(backoff, 30))
+                backoff = min(backoff * 2, 30)
+
+    async def _ws_fetch_initial_states(self) -> None:
+        # Use existing REST routine to fetch states once, then apply
+        loop = asyncio.get_event_loop()
+        states = await loop.run_in_executor(None, self._fetch_states_from_home_assistant)
+        QTimer.singleShot(0, lambda s=states: self._apply_state_updates(s))
+
+    # -------- Home Assistant integration helpers --------
+    def _build_auth_headers(self) -> Dict[str, str]:
+        return {
+            "Authorization": f"Bearer {self._ha_key}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        }
+
+    def _fetch_states_from_home_assistant(self) -> Dict[str, Any]:
+        """Fetch all states from Home Assistant and return a dict keyed by entity_id."""
+        base = self._ha_host.rstrip('/')
+        url = f"{base}/api/states"
+        req = request.Request(url, headers=self._build_auth_headers(), method="GET")
+        try:
+            with request.urlopen(req, timeout=5) as resp:
+                if getattr(resp, 'status', 200) != 200:
+                    self.logger.warning(f"Home Assistant /api/states returned HTTP {getattr(resp, 'status', 'unknown')}")
+                    return {}
+                payload = resp.read()
+                data = json.loads(payload.decode("utf-8"))
+                states: Dict[str, Any] = {}
+                for item in data or []:
+                    ent_id = item.get("entity_id")
+                    if ent_id:
+                        states[ent_id] = {
+                            "state": item.get("state"),
+                            "attributes": item.get("attributes", {})
+                        }
+                return states
+        except error.URLError as e:
+            self.logger.error(f"Failed to reach Home Assistant: {e}")
+        except Exception as e:
+            self.logger.exception(f"Unexpected error fetching Home Assistant states: {e}")
+        return {}
+
+    def _apply_state_updates(self, states: Dict[str, Any]) -> None:
+        """Apply fetched states to the tracked entities on the Qt thread."""
+        self._last_states = states or {}
+        for entity in self._entities:
+            eid = entity.entityId
+            entry = states.get(eid)
+            if not entry:
+                # Optionally mark as unavailable; for now, leave last value
+                continue
+            state = entry.get("state")
+            attrs = entry.get("attributes", {}) or {}
+            unit = attrs.get("unit_of_measurement")
+            device_class = attrs.get("device_class")
+            friendly_name = attrs.get("friendly_name")
+
+            # Update title from friendly name if sensible
+            if friendly_name:
+                entity.entityTitle = str(friendly_name)
+
+            # Compose display value
+            display_value = str(state)
+            if unit and state not in ("on", "off", "unknown", "unavailable"):
+                display_value = f"{state} {unit}"
+            entity.entityValue = display_value
+
+            # Basic coloring heuristics
+            if eid.startswith("binary_sensor.") or eid.startswith("switch.") or str(state).lower() in ("on", "off"):
+                entity.valueColor = "#FFC107" if str(state).lower() == "on" else "#757575"
+            elif device_class == "temperature":
+                entity.valueColor = "#4A9EFF"
+            elif device_class == "humidity":
+                entity.valueColor = "#4CAF50"
+
+    def _apply_state_update_single(self, new_state: Dict[str, Any]) -> None:
+        eid = new_state.get("entity_id")
+        if not eid:
+            return
+        entry = {
+            "state": new_state.get("state"),
+            "attributes": new_state.get("attributes", {})
+        }
+        self._last_states[eid] = entry
+        self._apply_state_updates({eid: entry})
+
+    def _do_fetch_and_schedule_apply(self) -> None:
+        # Kept for initial fetch usage if needed elsewhere
+        states = self._fetch_states_from_home_assistant()
+        QTimer.singleShot(0, lambda s=states: self._apply_state_updates(s))
 
     # -------- Slot-based control (3 items for top and bottom) --------
     @Property('QVariantList', notify=topSlotsChanged)
@@ -288,52 +488,12 @@ class EntityManager(QObject):
 
         self.set_top_slots([_to_slot(e) for e in self._top_entities[:3]])
         self.set_bottom_slots([_to_slot(e) for e in self._bottom_entities[:3]])
+        # Refresh values now that entities are known
+        self._update_entities()
     
     def _update_entities(self):
-        """Periodic update of entity values (placeholder for real Home Assistant integration)"""
-        # This is where you would integrate with Home Assistant to get real values
-        # For now, we'll just simulate some updates
-        
-        import random
-        
-        for entity in self._entities:
-            entity_id = entity.entityId
-            
-            # Simulate different types of sensors
-            if "temperature" in entity_id:
-                # Random temperature between 18-25°C
-                temp = 18 + random.random() * 7
-                entity.entityValue = f"{temp:.1f}°C"
-                entity.valueColor = "#4A9EFF"
-            
-            elif "humidity" in entity_id:
-                # Random humidity between 30-70%
-                humidity = 30 + random.random() * 40
-                entity.entityValue = f"{humidity:.0f}%"
-                entity.valueColor = "#4CAF50"
-            
-            elif "binary_sensor" in entity_id:
-                # Random on/off state
-                state = "ON" if random.random() > 0.5 else "OFF"
-                entity.entityValue = state
-                entity.valueColor = "#FFC107" if state == "ON" else "#757575"
-            
-            elif "pressure" in entity_id:
-                # Random pressure
-                pressure = 1010 + random.random() * 30
-                entity.entityValue = f"{pressure:.1f} hPa"
-                entity.valueColor = "#9C27B0"
-            
-            elif "uv" in entity_id:
-                # Random UV index
-                uv = random.randint(0, 10)
-                entity.entityValue = str(uv)
-                if uv <= 2:
-                    entity.valueColor = "#4CAF50"  # Green for low
-                elif uv <= 5:
-                    entity.valueColor = "#FFC107"  # Yellow for moderate
-                else:
-                    entity.valueColor = "#F44336"  # Red for high
+        """No-op; websocket now drives updates. Left for compatibility if called elsewhere."""
+        self._do_fetch_and_schedule_apply()
 
 
 # Register the types for QML

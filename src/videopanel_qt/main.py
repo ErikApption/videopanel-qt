@@ -308,6 +308,9 @@ def main():
         # Clean up playlist manager
         if playlist_manager:
             playlist_manager.cleanup()
+        # Clean up entity manager
+        if entity_manager:
+            entity_manager.cleanup()
         app.quit()
     
     signal.signal(signal.SIGINT, signal_handler)
@@ -356,6 +359,9 @@ def main():
         # Clean up playlist manager
         if playlist_manager:
             playlist_manager.cleanup()
+        # Clean up entity manager
+        if entity_manager:
+            entity_manager.cleanup()
         app.quit()
     
     # Connect the closing signal
@@ -413,6 +419,9 @@ def main():
             # Clean up playlist manager
             playlist_manager.cleanup()
             print("[Python] Playlist manager cleanup complete.")
+        if entity_manager:
+            entity_manager.cleanup()
+            print("[Python] Entity manager cleanup complete.")
         del engine
     print("[Python] Cleanup complete, exiting.")
     sys.exit(exit_code)

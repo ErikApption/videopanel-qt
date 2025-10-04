@@ -19,7 +19,7 @@ Rectangle {
     property real titleFontSize: Theme.titleSize
     property real valueFontSize: Theme.valueSize
     property bool titleBold: true
-    property bool valueBold: false
+    property bool valueBold: true
     property string titleAlignment: "left"  // "left", "center", "right"
     property string valueAlignment: "right" // "left", "center", "right"
     property real spacing: 5

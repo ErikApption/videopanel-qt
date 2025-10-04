@@ -103,17 +103,31 @@ Window {
 
                 // Top bar: 3 configurable slots from Python
                 RowLayout {
+                    id: topRow
                     anchors.fill: parent
                     anchors.margins: 10
                     spacing: 10
 
-                    Item { Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredWidth: 1;
+                    Item {
+                        // Force exactly one third width accounting for two spacings
+                        Layout.preferredWidth: (topRow.width - (topRow.spacing * 2)) / 3
+                        Layout.minimumWidth: (topRow.width - (topRow.spacing * 2)) / 3
+                        Layout.maximumWidth: (topRow.width - (topRow.spacing * 2)) / 3
+                        Layout.fillHeight: true
                         SlotItem { anchors.fill: parent; alignment: "left"; position: "top"; slotIndex: 0; mediaPlayer: mediaPlayer }
                     }
-                    Item { Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredWidth: 1;
+                    Item {
+                        Layout.preferredWidth: (topRow.width - (topRow.spacing * 2)) / 3
+                        Layout.minimumWidth: (topRow.width - (topRow.spacing * 2)) / 3
+                        Layout.maximumWidth: (topRow.width - (topRow.spacing * 2)) / 3
+                        Layout.fillHeight: true
                         SlotItem { anchors.fill: parent; alignment: "center"; position: "top"; slotIndex: 1; mediaPlayer: mediaPlayer }
                     }
-                    Item { Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredWidth: 1;
+                    Item {
+                        Layout.preferredWidth: (topRow.width - (topRow.spacing * 2)) / 3
+                        Layout.minimumWidth: (topRow.width - (topRow.spacing * 2)) / 3
+                        Layout.maximumWidth: (topRow.width - (topRow.spacing * 2)) / 3
+                        Layout.fillHeight: true
                         SlotItem { anchors.fill: parent; alignment: "right"; position: "top"; slotIndex: 2; mediaPlayer: mediaPlayer }
                     }
                 }
@@ -132,17 +146,30 @@ Window {
 
                 // Bottom bar: 3 configurable slots from Python
                 RowLayout {
+                    id: bottomRow
                     anchors.fill: parent
                     anchors.margins: 10
                     spacing: 10
 
-                    Item { Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredWidth: 1;
+                    Item {
+                        Layout.preferredWidth: (bottomRow.width - (bottomRow.spacing * 2)) / 3
+                        Layout.minimumWidth: (bottomRow.width - (bottomRow.spacing * 2)) / 3
+                        Layout.maximumWidth: (bottomRow.width - (bottomRow.spacing * 2)) / 3
+                        Layout.fillHeight: true
                         SlotItem { anchors.fill: parent; alignment: "left"; position: "bottom"; slotIndex: 0; mediaPlayer: mediaPlayer }
                     }
-                    Item { Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredWidth: 1;
+                    Item {
+                        Layout.preferredWidth: (bottomRow.width - (bottomRow.spacing * 2)) / 3
+                        Layout.minimumWidth: (bottomRow.width - (bottomRow.spacing * 2)) / 3
+                        Layout.maximumWidth: (bottomRow.width - (bottomRow.spacing * 2)) / 3
+                        Layout.fillHeight: true
                         SlotItem { anchors.fill: parent; alignment: "center"; position: "bottom"; slotIndex: 1; mediaPlayer: mediaPlayer }
                     }
-                    Item { Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredWidth: 1;
+                    Item {
+                        Layout.preferredWidth: (bottomRow.width - (bottomRow.spacing * 2)) / 3
+                        Layout.minimumWidth: (bottomRow.width - (bottomRow.spacing * 2)) / 3
+                        Layout.maximumWidth: (bottomRow.width - (bottomRow.spacing * 2)) / 3
+                        Layout.fillHeight: true
                         SlotItem { anchors.fill: parent; alignment: "right"; position: "bottom"; slotIndex: 2; mediaPlayer: mediaPlayer }
                     }
                 }

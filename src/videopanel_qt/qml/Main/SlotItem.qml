@@ -33,9 +33,9 @@ Item {
         anchors.bottom: parent.bottom
         anchors.topMargin: parent.height * root.verticalMarginRatio
         anchors.bottomMargin: parent.height * root.verticalMarginRatio
-        anchors.left: root.effectiveAlignment === "left" ? parent.left : undefined
-        anchors.horizontalCenter: root.effectiveAlignment === "center" ? parent.horizontalCenter : undefined
-        anchors.right: root.effectiveAlignment === "right" ? parent.right : undefined
+        // Fill the full cell width; alignment is handled by inner text
+        anchors.left: parent.left
+        anchors.right: parent.right
         visible: getSlot() && getSlot().type === "homeassistant"
         // Make inner text alignment match slot alignment
         titleAlignment: root.effectiveAlignment
@@ -44,7 +44,6 @@ Item {
         entityId: getSlot() && getSlot().props ? getSlot().props.entityId : ""
         entityTitle: _obj ? _obj.entityTitle : (getSlot() && getSlot().props ? getSlot().props.entityTitle : "")
         entityValue: _obj ? _obj.entityValue : (getSlot() && getSlot().props ? getSlot().props.entityValue : "")
-    width: 220
     }
 
     // Date/Time view
@@ -53,9 +52,8 @@ Item {
         anchors.bottom: parent.bottom
         anchors.topMargin: parent.height * root.verticalMarginRatio
         anchors.bottomMargin: parent.height * root.verticalMarginRatio
-        anchors.left: root.effectiveAlignment === "left" ? parent.left : undefined
-        anchors.horizontalCenter: root.effectiveAlignment === "center" ? parent.horizontalCenter : undefined
-        anchors.right: root.effectiveAlignment === "right" ? parent.right : undefined
+        anchors.left: parent.left
+        anchors.right: parent.right
         visible: getSlot() && getSlot().type === "datetime"
         alignment: root.effectiveAlignment
     }
@@ -66,9 +64,8 @@ Item {
         anchors.bottom: parent.bottom
         anchors.topMargin: parent.height * root.verticalMarginRatio
         anchors.bottomMargin: parent.height * root.verticalMarginRatio
-        anchors.left: root.effectiveAlignment === "left" ? parent.left : undefined
-        anchors.horizontalCenter: root.effectiveAlignment === "center" ? parent.horizontalCenter : undefined
-        anchors.right: root.effectiveAlignment === "right" ? parent.right : undefined
+        anchors.left: parent.left
+        anchors.right: parent.right
         visible: getSlot() && getSlot().type === "mediaplayer"
         mediaPlayer: root.mediaPlayer
         alignment: root.effectiveAlignment

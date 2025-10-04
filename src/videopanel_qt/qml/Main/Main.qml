@@ -24,6 +24,12 @@ Window {
         property int valueSize: 18
         property int uiSize: 12
         property bool defaultBold: false
+    // Centralized colors for slot items
+    property color textPrimary: "#FFFFFF"
+    property color textSecondary: "#CCFFFFFF"
+    property color valueDefault: "#4A9EFF"
+    property color border: "#555555"
+    property color overlayBackground: "#80000000"
     }
 
     // Update video source if provided from Python
@@ -85,13 +91,13 @@ Window {
                     spacing: 10
 
                     Item { Layout.fillWidth: true; Layout.preferredWidth: 1;
-                        SlotItem { anchors.fill: parent; position: "top"; slotIndex: 0; mediaPlayer: mediaPlayer; playlistManager: playlistManager; currentPlaylistName: currentPlaylistName }
+                        SlotItem { anchors.fill: parent; alignment: "left"; position: "top"; slotIndex: 0; mediaPlayer: mediaPlayer; pm: playlistManager; currentPlaylistName: currentPlaylistName }
                     }
                     Item { Layout.fillWidth: true; Layout.preferredWidth: 1;
-                        SlotItem { anchors.fill: parent; position: "top"; slotIndex: 1; mediaPlayer: mediaPlayer; playlistManager: playlistManager; currentPlaylistName: currentPlaylistName }
+                        SlotItem { anchors.fill: parent; alignment: "center"; position: "top"; slotIndex: 1; mediaPlayer: mediaPlayer; pm: playlistManager; currentPlaylistName: currentPlaylistName }
                     }
                     Item { Layout.fillWidth: true; Layout.preferredWidth: 1;
-                        SlotItem { anchors.fill: parent; position: "top"; slotIndex: 2; mediaPlayer: mediaPlayer; playlistManager: playlistManager; currentPlaylistName: currentPlaylistName }
+                        SlotItem { anchors.fill: parent; alignment: "right"; position: "top"; slotIndex: 2; mediaPlayer: mediaPlayer; pm: playlistManager; currentPlaylistName: currentPlaylistName }
                     }
                 }
             }
@@ -112,13 +118,13 @@ Window {
                     spacing: 10
 
                     Item { Layout.fillWidth: true; Layout.preferredWidth: 1;
-                        SlotItem { anchors.fill: parent; position: "bottom"; slotIndex: 0; mediaPlayer: mediaPlayer; playlistManager: playlistManager; currentPlaylistName: currentPlaylistName }
+                        SlotItem { anchors.fill: parent; alignment: "left"; position: "bottom"; slotIndex: 0; mediaPlayer: mediaPlayer; pm: playlistManager; currentPlaylistName: currentPlaylistName }
                     }
                     Item { Layout.fillWidth: true; Layout.preferredWidth: 1;
-                        SlotItem { anchors.fill: parent; position: "bottom"; slotIndex: 1; mediaPlayer: mediaPlayer; playlistManager: playlistManager; currentPlaylistName: currentPlaylistName }
+                        SlotItem { anchors.fill: parent; alignment: "center"; position: "bottom"; slotIndex: 1; mediaPlayer: mediaPlayer; pm: playlistManager; currentPlaylistName: currentPlaylistName }
                     }
                     Item { Layout.fillWidth: true; Layout.preferredWidth: 1;
-                        SlotItem { anchors.fill: parent; position: "bottom"; slotIndex: 2; mediaPlayer: mediaPlayer; playlistManager: playlistManager; currentPlaylistName: currentPlaylistName }
+                        SlotItem { anchors.fill: parent; alignment: "right"; position: "bottom"; slotIndex: 2; mediaPlayer: mediaPlayer; pm: playlistManager; currentPlaylistName: currentPlaylistName }
                     }
                 }
             }

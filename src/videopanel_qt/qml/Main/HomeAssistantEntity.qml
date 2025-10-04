@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Main 1.0
 
 Rectangle {
     id: entityContainer
@@ -9,14 +10,14 @@ Rectangle {
     property string entityId: ""  // Home Assistant entity ID
     property string entityTitle: "Entity Title"
     property string entityValue: "Unknown"
-    property color backgroundColor: "#80000000"  // Semi-transparent black (50% opacity)    
-    property color titleColor: "#FFFFFF"
-    property color valueColor: "#4A9EFF"
-    property color borderColor: "#555555"
+    property color backgroundColor: Theme.overlayBackground
+    property color titleColor: Theme.textPrimary
+    property color valueColor: Theme.valueDefault
+    property color borderColor: Theme.border
     property real borderWidth: 1
     property real cornerRadius: 8
-    property real titleFontSize: globalFontConfig.titleSize
-    property real valueFontSize: globalFontConfig.valueSize
+    property real titleFontSize: Theme.titleSize
+    property real valueFontSize: Theme.valueSize
     property bool titleBold: true
     property bool valueBold: false
     property string titleAlignment: "left"  // "left", "center", "right"
@@ -91,7 +92,7 @@ Rectangle {
             color: titleColor
             font.pixelSize: titleFontSize
             font.bold: titleBold
-            font.family: globalFontConfig.family
+            font.family: Theme.family
             
             Layout.fillWidth: true
             horizontalAlignment: {
@@ -113,7 +114,7 @@ Rectangle {
             color: valueColor
             font.pixelSize: valueFontSize
             font.bold: valueBold
-            font.family: globalFontConfig.family
+            font.family: Theme.family
             
             Layout.fillWidth: true
             horizontalAlignment: {

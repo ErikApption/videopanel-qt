@@ -2,32 +2,50 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtMultimedia
+import Main 1.0
 
 ColumnLayout {
     property MediaPlayer mediaPlayer
     property string currentPlaylistName: ""
+    // Horizontal text alignment: "left" | "center" | "right"
+    property string alignment: "left"
     
     spacing: 20
 
     Text {
         text: "Playlist: " + (currentPlaylistName || "Loading...")
-        color: "#FFFFFF"  // Fully opaque white
-        font.pixelSize: 16
+        color: Theme.textPrimary
+        font.pixelSize: Theme.titleSize
         font.bold: true
+        Layout.fillWidth: true
+        horizontalAlignment: {
+            switch (alignment) {
+                case "center": return Text.AlignHCenter
+                case "right": return Text.AlignRight
+                default: return Text.AlignLeft
+            }
+        }
     }
 
     Text {
         text: getPlaybackStatusText()
-        color: "#FFFFFF"  // Fully opaque white
-        font.pixelSize: 14
+        color: Theme.textPrimary
+        font.pixelSize: Theme.titleSize
         font.bold: true
         Layout.fillWidth: true
+        horizontalAlignment: {
+            switch (alignment) {
+                case "center": return Text.AlignHCenter
+                case "right": return Text.AlignRight
+                default: return Text.AlignLeft
+            }
+        }
     }
 
     // Progress bar
     Rectangle {
         height: 6
-        color: "#40FFFFFF"  // Semi-transparent white background
+    color: "#40FFFFFF"  // Semi-transparent white background
         radius: 3
         Layout.fillWidth: true
 
@@ -44,9 +62,16 @@ ColumnLayout {
 
     Text {
         text: getTimeInfo()
-        color: "#FFFFFF"  // Changed from light gray to fully opaque white
-        font.pixelSize: 12
+        color: Theme.textPrimary
+        font.pixelSize: Theme.uiSize
         Layout.fillWidth: true
+        horizontalAlignment: {
+            switch (alignment) {
+                case "center": return Text.AlignHCenter
+                case "right": return Text.AlignRight
+                default: return Text.AlignLeft
+            }
+        }
     }
 
     function getPlaybackStatusText() {

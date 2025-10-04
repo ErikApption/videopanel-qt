@@ -18,4 +18,7 @@ QtObject {
     property color valueDefault: "#4A9EFF"
     property color border: "#00555555"
     property color overlayBackground: '#00ac0909'
+    // Media/progress colors
+    property color progressBackground: "#40FFFFFF"
+    property color progressFill: "#FFFFFF"
 }

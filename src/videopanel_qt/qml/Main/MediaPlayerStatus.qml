@@ -45,7 +45,7 @@ ColumnLayout {
     // Progress bar
     Rectangle {
         height: 6
-    color: "#40FFFFFF"  // Semi-transparent white background
+        color: Theme.progressBackground
         radius: 3
         Layout.fillWidth: true
 
@@ -55,7 +55,7 @@ ColumnLayout {
             anchors.verticalCenter: parent.verticalCenter
             height: parent.height
             width: mediaPlayer.duration > 0 ? (mediaPlayer.position / mediaPlayer.duration) * parent.width : 0
-            color: "#FFFFFF"  // White progress fill
+            color: Theme.progressFill
             radius: 3
         }
     }

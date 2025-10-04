@@ -39,8 +39,6 @@ Item {
         entityId: getSlot() && getSlot().props ? getSlot().props.entityId : ""
         entityTitle: _obj ? _obj.entityTitle : (getSlot() && getSlot().props ? getSlot().props.entityTitle : "")
         entityValue: _obj ? _obj.entityValue : (getSlot() && getSlot().props ? getSlot().props.entityValue : "")
-        valueColor: _obj ? _obj.valueColor : (getSlot() && getSlot().props && getSlot().props.valueColor ? getSlot().props.valueColor : undefined)
-        backgroundColor: (getSlot() && getSlot().props && getSlot().props.backgroundColor) ? getSlot().props.backgroundColor : undefined
         width: 220
         height: 90
     }

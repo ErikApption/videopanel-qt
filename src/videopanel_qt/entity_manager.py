@@ -36,13 +36,11 @@ class EntityData(QObject):
     backgroundColorChanged = Signal()
     
     def __init__(self, entity_id="", entity_title="", entity_value="", 
-                 value_color="#4A9EFF", background_color="#80000000", parent=None):
+                 parent=None):
         super().__init__(parent)
         self._entity_id = entity_id
         self._entity_title = entity_title
         self._entity_value = entity_value
-        self._value_color = value_color
-        self._background_color = background_color
     
     def _set_property(self, attr_name, value, signal):
         """Helper method to set property with change notification"""
@@ -76,23 +74,6 @@ class EntityData(QObject):
     def entityValue(self, value):
         self._set_property('_entity_value', value, self.entityValueChanged)
     
-    @Property(str, notify=valueColorChanged)
-    def valueColor(self):
-        return self._value_color
-    
-    @valueColor.setter
-    def valueColor(self, value):
-        self._set_property('_value_color', value, self.valueColorChanged)
-    
-    @Property(str, notify=backgroundColorChanged)
-    def backgroundColor(self):
-        return self._background_color
-    
-    @backgroundColor.setter
-    def backgroundColor(self, value):
-        self._set_property('_background_color', value, self.backgroundColorChanged)
-
-
 class EntityManager(QObject):
     """Manages Home Assistant entities for dynamic creation in QML"""
     
@@ -421,16 +402,13 @@ class EntityManager(QObject):
         return self._entities
     
     def add_entity(self, entity_id: str, title: str, value: str = "Unknown", 
-                   position: str = "top",
-                   value_color: str = "#4A9EFF", background_color: str = "#80000000") -> EntityData:
+                   position: str = "top") -> EntityData:
         """Add a new entity to the manager"""
         
         entity_data = EntityData(
             entity_id=entity_id,
             entity_title=title,
-            entity_value=value,
-            value_color=value_color,
-            background_color=background_color
+            entity_value=value
         )
         
         self._entities.append(entity_data)
@@ -535,9 +513,7 @@ class EntityManager(QObject):
             'props': {
                 'entityId': e.entityId,
                 'entityTitle': e.entityTitle,
-                'entityValue': e.entityValue,
-                'valueColor': e.valueColor,
-                'backgroundColor': e.backgroundColor,
+                'entityValue': e.entityValue
             }
         }
 

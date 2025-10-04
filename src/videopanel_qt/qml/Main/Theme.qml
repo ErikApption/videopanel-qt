@@ -24,7 +24,9 @@ QtObject {
     property color textSecondary: "#CCFFFFFF"
     property color valueDefault: '#98c6fa'
     property color border: "#00555555"
-    property color overlayBackground: '#3f000000'
+    property color overlayBackground: '#00000000'
+    property color topBarBackground: '#85000000'
+    property color bottomBarBackground: '#a8000000'
     // Media/progress colors
     property color progressBackground: "#40FFFFFF"
     property color progressFill: "#FFFFFF"

@@ -25,22 +25,22 @@ Window {
         property int valueSize: 18
         property int uiSize: 12
         property bool defaultBold: false
-    // Centralized colors for slot items
-    property color textPrimary: "#FFFFFF"
-    property color textSecondary: "#CCFFFFFF"
-    property color valueDefault: "#4A9EFF"
-    property color border: "#555555"
-    property color overlayBackground: "#80000000"
+        // Centralized colors for slot items
+        property color textPrimary: "#FFFFFF"
+        property color textSecondary: "#CCFFFFFF"
+        property color valueDefault: "#4A9EFF"
+        property color border: "#555555"
+        property color overlayBackground: "#80000000"
     }
 
     // Keep Theme font scale proportional to window size (relative to 1920x1080)
     function updateThemeScale() {
         // Use the smaller scale to preserve aspect and avoid oversized text
-        var sW = mainWindow.width / 1920.0
-        var sH = mainWindow.height / 1080.0
-        var s = Math.min(sW, sH)
+        var sW = mainWindow.width / 1920.0;
+        var sH = mainWindow.height / 1080.0;
+        var s = Math.min(sW, sH);
         // Optional clamp to avoid extremes
-        Theme.scale = Math.max(0.5, Math.min(s, 2.5))
+        Theme.scale = Math.max(0.5, Math.min(s, 2.5));
     }
 
     onWidthChanged: updateThemeScale()
@@ -51,7 +51,7 @@ Window {
         if (typeof videoFilePath !== "undefined" && videoFilePath !== "") {
             currentVideo = videoFilePath;
         }
-        updateThemeScale()
+        updateThemeScale();
     }
 
     // Timer to update time display during playback
@@ -97,7 +97,7 @@ Window {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 height: parent.height * 0.15
-                color: Theme.overlayBackground
+                color: Theme.topBarBackground
                 border.color: Theme.border
                 border.width: 1
 
@@ -114,21 +114,39 @@ Window {
                         Layout.minimumWidth: (topRow.width - (topRow.spacing * 2)) / 3
                         Layout.maximumWidth: (topRow.width - (topRow.spacing * 2)) / 3
                         Layout.fillHeight: true
-                        SlotItem { anchors.fill: parent; alignment: "left"; position: "top"; slotIndex: 0; mediaPlayer: mediaPlayer }
+                        SlotItem {
+                            anchors.fill: parent
+                            alignment: "left"
+                            position: "top"
+                            slotIndex: 0
+                            mediaPlayer: mediaPlayer
+                        }
                     }
                     Item {
                         Layout.preferredWidth: (topRow.width - (topRow.spacing * 2)) / 3
                         Layout.minimumWidth: (topRow.width - (topRow.spacing * 2)) / 3
                         Layout.maximumWidth: (topRow.width - (topRow.spacing * 2)) / 3
                         Layout.fillHeight: true
-                        SlotItem { anchors.fill: parent; alignment: "center"; position: "top"; slotIndex: 1; mediaPlayer: mediaPlayer }
+                        SlotItem {
+                            anchors.fill: parent
+                            alignment: "center"
+                            position: "top"
+                            slotIndex: 1
+                            mediaPlayer: mediaPlayer
+                        }
                     }
                     Item {
                         Layout.preferredWidth: (topRow.width - (topRow.spacing * 2)) / 3
                         Layout.minimumWidth: (topRow.width - (topRow.spacing * 2)) / 3
                         Layout.maximumWidth: (topRow.width - (topRow.spacing * 2)) / 3
                         Layout.fillHeight: true
-                        SlotItem { anchors.fill: parent; alignment: "right"; position: "top"; slotIndex: 2; mediaPlayer: mediaPlayer }
+                        SlotItem {
+                            anchors.fill: parent
+                            alignment: "right"
+                            position: "top"
+                            slotIndex: 2
+                            mediaPlayer: mediaPlayer
+                        }
                     }
                 }
             }
@@ -140,7 +158,7 @@ Window {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 height: parent.height * 0.15
-                color: Theme.overlayBackground
+                color: Theme.bottomBarBackground
                 border.color: Theme.border
                 border.width: 1
 
@@ -156,21 +174,39 @@ Window {
                         Layout.minimumWidth: (bottomRow.width - (bottomRow.spacing * 2)) / 3
                         Layout.maximumWidth: (bottomRow.width - (bottomRow.spacing * 2)) / 3
                         Layout.fillHeight: true
-                        SlotItem { anchors.fill: parent; alignment: "left"; position: "bottom"; slotIndex: 0; mediaPlayer: mediaPlayer }
+                        SlotItem {
+                            anchors.fill: parent
+                            alignment: "left"
+                            position: "bottom"
+                            slotIndex: 0
+                            mediaPlayer: mediaPlayer
+                        }
                     }
                     Item {
                         Layout.preferredWidth: (bottomRow.width - (bottomRow.spacing * 2)) / 3
                         Layout.minimumWidth: (bottomRow.width - (bottomRow.spacing * 2)) / 3
                         Layout.maximumWidth: (bottomRow.width - (bottomRow.spacing * 2)) / 3
                         Layout.fillHeight: true
-                        SlotItem { anchors.fill: parent; alignment: "center"; position: "bottom"; slotIndex: 1; mediaPlayer: mediaPlayer }
+                        SlotItem {
+                            anchors.fill: parent
+                            alignment: "center"
+                            position: "bottom"
+                            slotIndex: 1
+                            mediaPlayer: mediaPlayer
+                        }
                     }
                     Item {
                         Layout.preferredWidth: (bottomRow.width - (bottomRow.spacing * 2)) / 3
                         Layout.minimumWidth: (bottomRow.width - (bottomRow.spacing * 2)) / 3
                         Layout.maximumWidth: (bottomRow.width - (bottomRow.spacing * 2)) / 3
                         Layout.fillHeight: true
-                        SlotItem { anchors.fill: parent; alignment: "right"; position: "bottom"; slotIndex: 2; mediaPlayer: mediaPlayer }
+                        SlotItem {
+                            anchors.fill: parent
+                            alignment: "right"
+                            position: "bottom"
+                            slotIndex: 2
+                            mediaPlayer: mediaPlayer
+                        }
                     }
                 }
             }

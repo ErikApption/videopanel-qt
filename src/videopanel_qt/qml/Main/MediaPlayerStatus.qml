@@ -6,14 +6,15 @@ import Main 1.0
 
 ColumnLayout {
     property MediaPlayer mediaPlayer
-    property string currentPlaylistName: ""
     // Horizontal text alignment: "left" | "center" | "right"
     property string alignment: "left"
     
     spacing: 20
 
     Text {
-        text: "Playlist: " + (currentPlaylistName || "Loading...")
+        text: "Playlist: " + ((typeof playlistManager !== "undefined" && playlistManager && playlistManager.currentPlaylistName)
+                               ? playlistManager.currentPlaylistName
+                               : "Loading...")
         color: Theme.textPrimary
         font.pixelSize: Theme.titleSize
         font.bold: true

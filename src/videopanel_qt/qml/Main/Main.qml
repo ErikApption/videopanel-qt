@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtMultimedia
 import EntityManager 1.0
+import Main 1.0
 
 Window {
     id: mainWindow
@@ -32,11 +33,25 @@ Window {
     property color overlayBackground: "#80000000"
     }
 
-    // Update video source if provided from Python
+    // Keep Theme font scale proportional to window size (relative to 1920x1080)
+    function updateThemeScale() {
+        // Use the smaller scale to preserve aspect and avoid oversized text
+        var sW = mainWindow.width / 1920.0
+        var sH = mainWindow.height / 1080.0
+        var s = Math.min(sW, sH)
+        // Optional clamp to avoid extremes
+        Theme.scale = Math.max(0.5, Math.min(s, 2.5))
+    }
+
+    onWidthChanged: updateThemeScale()
+    onHeightChanged: updateThemeScale()
+
+    // Update video source if provided from Python and initialize Theme scale
     Component.onCompleted: {
         if (typeof videoFilePath !== "undefined" && videoFilePath !== "") {
             currentVideo = videoFilePath;
         }
+        updateThemeScale()
     }
 
     // Timer to update time display during playback
@@ -82,7 +97,9 @@ Window {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 height: parent.height * 0.15
-                color: "#80000000"  // Semi-transparent black (50% opacity)
+                color: Theme.overlayBackground
+                border.color: Theme.border
+                border.width: 1
 
                 // Top bar: 3 configurable slots from Python
                 RowLayout {
@@ -90,14 +107,14 @@ Window {
                     anchors.margins: 10
                     spacing: 10
 
-                    Item { Layout.fillWidth: true; Layout.preferredWidth: 1;
-                        SlotItem { anchors.fill: parent; alignment: "left"; position: "top"; slotIndex: 0; mediaPlayer: mediaPlayer; pm: playlistManager; currentPlaylistName: currentPlaylistName }
+                    Item { Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredWidth: 1;
+                        SlotItem { anchors.fill: parent; alignment: "left"; position: "top"; slotIndex: 0; mediaPlayer: mediaPlayer }
                     }
-                    Item { Layout.fillWidth: true; Layout.preferredWidth: 1;
-                        SlotItem { anchors.fill: parent; alignment: "center"; position: "top"; slotIndex: 1; mediaPlayer: mediaPlayer; pm: playlistManager; currentPlaylistName: currentPlaylistName }
+                    Item { Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredWidth: 1;
+                        SlotItem { anchors.fill: parent; alignment: "center"; position: "top"; slotIndex: 1; mediaPlayer: mediaPlayer }
                     }
-                    Item { Layout.fillWidth: true; Layout.preferredWidth: 1;
-                        SlotItem { anchors.fill: parent; alignment: "right"; position: "top"; slotIndex: 2; mediaPlayer: mediaPlayer; pm: playlistManager; currentPlaylistName: currentPlaylistName }
+                    Item { Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredWidth: 1;
+                        SlotItem { anchors.fill: parent; alignment: "right"; position: "top"; slotIndex: 2; mediaPlayer: mediaPlayer }
                     }
                 }
             }
@@ -109,7 +126,9 @@ Window {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 height: parent.height * 0.15
-                color: "#80000000"  // Semi-transparent black (50% opacity)
+                color: Theme.overlayBackground
+                border.color: Theme.border
+                border.width: 1
 
                 // Bottom bar: 3 configurable slots from Python
                 RowLayout {
@@ -117,14 +136,14 @@ Window {
                     anchors.margins: 10
                     spacing: 10
 
-                    Item { Layout.fillWidth: true; Layout.preferredWidth: 1;
-                        SlotItem { anchors.fill: parent; alignment: "left"; position: "bottom"; slotIndex: 0; mediaPlayer: mediaPlayer; pm: playlistManager; currentPlaylistName: currentPlaylistName }
+                    Item { Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredWidth: 1;
+                        SlotItem { anchors.fill: parent; alignment: "left"; position: "bottom"; slotIndex: 0; mediaPlayer: mediaPlayer }
                     }
-                    Item { Layout.fillWidth: true; Layout.preferredWidth: 1;
-                        SlotItem { anchors.fill: parent; alignment: "center"; position: "bottom"; slotIndex: 1; mediaPlayer: mediaPlayer; pm: playlistManager; currentPlaylistName: currentPlaylistName }
+                    Item { Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredWidth: 1;
+                        SlotItem { anchors.fill: parent; alignment: "center"; position: "bottom"; slotIndex: 1; mediaPlayer: mediaPlayer }
                     }
-                    Item { Layout.fillWidth: true; Layout.preferredWidth: 1;
-                        SlotItem { anchors.fill: parent; alignment: "right"; position: "bottom"; slotIndex: 2; mediaPlayer: mediaPlayer; pm: playlistManager; currentPlaylistName: currentPlaylistName }
+                    Item { Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredWidth: 1;
+                        SlotItem { anchors.fill: parent; alignment: "right"; position: "bottom"; slotIndex: 2; mediaPlayer: mediaPlayer }
                     }
                 }
             }

@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtMultimedia
 import QtQml
+import Main 1.0
 
 Item {
     id: root
@@ -11,8 +12,9 @@ Item {
     property string position: "top"   // "top" or "bottom"
     property int slotIndex: 0
     property MediaPlayer mediaPlayer
-    property var pm
-    property string currentPlaylistName: ""
+    // Vertical margins as a ratio of the parent height to achieve ~90% fill
+    property real verticalMarginRatio: 0.05
+    
     // Horizontal alignment for the content within this slot: "left" | "center" | "right"
     property string alignment: "center"
     readonly property string effectiveAlignment: (getSlot() && getSlot().props && getSlot().props.alignment) ? getSlot().props.alignment : alignment
@@ -27,7 +29,10 @@ Item {
 
     // Home Assistant entity view (bind directly to live QObject)
     HomeAssistantEntity {
-        anchors.verticalCenter: parent.verticalCenter
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.topMargin: parent.height * root.verticalMarginRatio
+        anchors.bottomMargin: parent.height * root.verticalMarginRatio
         anchors.left: root.effectiveAlignment === "left" ? parent.left : undefined
         anchors.horizontalCenter: root.effectiveAlignment === "center" ? parent.horizontalCenter : undefined
         anchors.right: root.effectiveAlignment === "right" ? parent.right : undefined
@@ -39,13 +44,15 @@ Item {
         entityId: getSlot() && getSlot().props ? getSlot().props.entityId : ""
         entityTitle: _obj ? _obj.entityTitle : (getSlot() && getSlot().props ? getSlot().props.entityTitle : "")
         entityValue: _obj ? _obj.entityValue : (getSlot() && getSlot().props ? getSlot().props.entityValue : "")
-        width: 220
-        height: 90
+    width: 220
     }
 
     // Date/Time view
     DateTimeStatus {
-        anchors.verticalCenter: parent.verticalCenter
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.topMargin: parent.height * root.verticalMarginRatio
+        anchors.bottomMargin: parent.height * root.verticalMarginRatio
         anchors.left: root.effectiveAlignment === "left" ? parent.left : undefined
         anchors.horizontalCenter: root.effectiveAlignment === "center" ? parent.horizontalCenter : undefined
         anchors.right: root.effectiveAlignment === "right" ? parent.right : undefined
@@ -55,12 +62,14 @@ Item {
 
     // Media Player status view
     MediaPlayerStatus {
-        anchors.verticalCenter: parent.verticalCenter
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.topMargin: parent.height * root.verticalMarginRatio
+        anchors.bottomMargin: parent.height * root.verticalMarginRatio
         anchors.left: root.effectiveAlignment === "left" ? parent.left : undefined
         anchors.horizontalCenter: root.effectiveAlignment === "center" ? parent.horizontalCenter : undefined
         anchors.right: root.effectiveAlignment === "right" ? parent.right : undefined
         visible: getSlot() && getSlot().type === "mediaplayer"
-        currentPlaylistName: pm ? pm.currentPlaylistName : root.currentPlaylistName
         mediaPlayer: root.mediaPlayer
         alignment: root.effectiveAlignment
     }

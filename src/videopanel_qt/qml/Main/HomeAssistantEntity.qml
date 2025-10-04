@@ -26,7 +26,7 @@ Rectangle {
     property real padding: 12
     
     // Size properties
-    implicitWidth: 200
+    //implicitWidth: 200
     implicitHeight: titleText.height + valueText.height + spacing + (padding * 2)
     
     // Visual styling

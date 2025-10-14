@@ -24,6 +24,7 @@ import yaml
 if True:  # TYPE_CHECKING equivalent
     from .config_models_pydantic import LayoutConfig
 
+Group_ID_Counter = 1
 
 class EntityData(QObject):
     """Represents a single Home Assistant entity's data"""
@@ -48,7 +49,7 @@ class EntityData(QObject):
         if current_value != value:
             setattr(self, attr_name, value)
             signal.emit()
-    
+
     # Properties with simplified setters using helper method
     @Property(str, notify=entityIdChanged)
     def entityId(self):
@@ -73,7 +74,60 @@ class EntityData(QObject):
     @entityValue.setter
     def entityValue(self, value):
         self._set_property('_entity_value', value, self.entityValueChanged)
+
+
+class EntityGroupData(QObject):
+    """Represents a single Home Assistant entity's data"""
     
+    # Signals for property changes
+    entityIndexChanged = Signal()
+    valueColorChanged = Signal()
+    backgroundColorChanged = Signal()
+    
+    def __init__(self, format_str: str = "{0}", parent=None):
+        super().__init__(parent)
+        self.logger = logging.getLogger(__name__)        
+        self._entity_list = []
+        self._entity_index = 0
+        self._format_str = format_str
+        global Group_ID_Counter
+        self._group_id = Group_ID_Counter
+        Group_ID_Counter += 1
+    
+    def _set_property(self, attr_name, value, signal):
+        """Helper method to set property with change notification"""
+        current_value = getattr(self, attr_name)
+        if current_value != value:
+            setattr(self, attr_name, value)
+            signal.emit()
+
+    # Properties with simplified setters using helper method
+    @Property(int, notify=entityIndexChanged)
+    def entityIndex(self):
+        return self._entity_index
+
+    @entityIndex.setter
+    def entityIndex(self, value):
+        self._set_property('_entity_index', value, self.entityIndexChanged)
+
+    def add_entity(self, entity_id: str, title: str, value: str = "Unknown") -> EntityData:
+        """Add a new entity to the manager"""
+
+        entity_data = EntityData(
+            entity_id=entity_id,
+            entity_title=title,
+            entity_value=value
+        )
+        
+        self._entity_list.append(entity_data)
+
+        self.logger.info(f"Added entity: {entity_id} ({title}) to group {self._group_id} position")
+
+        return entity_data
+
+    def _current_entity(self) -> EntityData:
+        return self._entity_list[self._entity_index] if 0 <= self._entity_index < len(self._entity_list) else None
+
 class EntityManager(QObject):
     """Manages Home Assistant entities for dynamic creation in QML"""
     
@@ -86,9 +140,9 @@ class EntityManager(QObject):
     
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._entities: List[EntityData] = []
-        self._top_entities: List[EntityData] = []
-        self._bottom_entities: List[EntityData] = []
+        self._entity_groups: List[EntityGroupData] = []
+        self._top_entities: List[EntityGroupData] = []
+        self._bottom_entities: List[EntityGroupData] = []
         # Each slot item is a dict like { 'type': 'homeassistant'|'datetime'|'mediaplayer', 'props': {..} }
         self._top_slots = []
         self._bottom_slots = []
@@ -281,7 +335,7 @@ class EntityManager(QObject):
     def _apply_state_updates(self, states: Dict[str, Any]) -> None:
         """Apply fetched states to the tracked entities on the Qt thread."""
         self._last_states = states or {}
-        for entity in self._entities:
+        for entity in self._entity_groups:
             eid = entity.entityId
             base_id, attr_path = self._split_entity_and_attribute(eid)
             entry = states.get(base_id)
@@ -397,39 +451,34 @@ class EntityManager(QObject):
         return self._bottom_entities
     
     @Property('QVariantList', notify=entitiesChanged)
-    def allEntities(self):
+    def allEntitiesGroups(self):
         """Get all entities"""
-        return self._entities
+        return self._entity_groups
     
-    def add_entity(self, entity_id: str, title: str, value: str = "Unknown", 
-                   position: str = "top") -> EntityData:
+    def add_group(self, format_str: str = "{0}", position: str = "top") -> EntityGroupData:
         """Add a new entity to the manager"""
         
-        entity_data = EntityData(
-            entity_id=entity_id,
-            entity_title=title,
-            entity_value=value
-        )
-        
-        self._entities.append(entity_data)
-        
+        entity_group = EntityGroupData(format_str=format_str)
+
+        self._entity_groups.append(entity_group)
+
         # Add to position-specific lists
         if position == "top":
-            self._top_entities.append(entity_data)
+            self._top_entities.append(entity_group)
             self.topEntitiesChanged.emit()
         else:
-            self._bottom_entities.append(entity_data)
+            self._bottom_entities.append(entity_group)
             self.bottomEntitiesChanged.emit()
         
         self.entitiesChanged.emit()
-        self.logger.info(f"Added entity: {entity_id} ({title}) to {position} position")
-        
-        return entity_data
-      
+        self.logger.info(f"Added entity group to {position} position")
+
+        return entity_group
+
     def update_entity(self, entity_id: str, title: str = None, value: str = None, 
                       value_color: str = None):
         """Update an existing entity's data"""
-        for entity in self._entities:
+        for entity in self._entity_groups:
             if entity.entityId == entity_id:
                 if title is not None:
                     entity.entityTitle = title
@@ -444,9 +493,9 @@ class EntityManager(QObject):
         self.logger.warning(f"Entity not found for update: {entity_id}")
         return False
     
-    def get_entity(self, entity_id: str) -> Optional[EntityData]:
+    def get_entity(self, entity_id: str) -> Optional[EntityGroupData]:
         """Get an entity by ID"""
-        for entity in self._entities:
+        for entity in self._entity_groups:
             if entity.entityId == entity_id:
                 return entity
         return None
@@ -458,7 +507,7 @@ class EntityManager(QObject):
     
     def clear_entities(self):
         """Clear all entities"""
-        self._entities.clear()
+        self._entity_groups.clear()
         self._top_entities.clear()
         self._bottom_entities.clear()
         
@@ -488,26 +537,25 @@ class EntityManager(QObject):
             for item in items:
                 entities = item.entities or []
                 format_str = item.format or "{0}"
-                
+                group = self.add_group(position=position, format_str=format_str)
                 for entity_id in entities:
-                    # Create a display title from entity ID
+                    # Create a temporary display title from entity ID
                     title = entity_id.replace("sensor.", "").replace("binary_sensor.", "").replace("_", " ").title()
                     
                     # Add the entity
-                    self.add_entity(
+                    group.add_entity(
                         entity_id=entity_id,
                         title=title,
-                        value="Loading...",
-                        position=position
+                        value="Loading..."
                     )
         
-        self.logger.info(f"Loaded {len(self._entities)} entities from layout config")
+        self.logger.info(f"Loaded {len(self._entity_groups)} entities from layout config")
         # Initialize default slots from first three in each group
         self._rebuild_slots_emit()
         # Refresh values now that entities are known
         self._update_entities()
 
-    def _slot_from_entity(self, e: EntityData) -> Dict[str, Any]:
+    def _slot_from_entity(self, e: EntityGroupData) -> Dict[str, Any]:
         return {
             'type': 'homeassistant',
             'props': {
@@ -531,5 +579,5 @@ class EntityManager(QObject):
 # Register the types for QML
 def register_entity_types():
     """Register the entity types with QML"""
-    qmlRegisterType(EntityData, "EntityManager", 1, 0, "EntityData")
+    qmlRegisterType(EntityGroupData, "EntityManager", 1, 0, "EntityData")
     qmlRegisterType(EntityManager, "EntityManager", 1, 0, "EntityManager")

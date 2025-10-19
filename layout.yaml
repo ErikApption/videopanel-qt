@@ -1,4 +1,4 @@
-LayoutTimerSeconds: 10
+RotationTimerSeconds: 10
 URLRotation:
   - URL: "https://www.windy.com/-Rain-thunder-rain?rain,45.430,-75.522,11"
     DurationSeconds: 10

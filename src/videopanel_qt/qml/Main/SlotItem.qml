@@ -18,7 +18,12 @@ Item {
     
     // Horizontal alignment for the content within this slot: "left" | "center" | "right"
     property string alignment: "center"
-    readonly property string effectiveAlignment: (getSlot() && getSlot().props && getSlot().props.alignment) ? getSlot().props.alignment : alignment
+    readonly property string effectiveAlignment: (function(){
+        const s = getSlot();
+        if (s && s.props && s.props.alignment)
+            return String(s.props.alignment);
+        return alignment;
+    })()
 
     // Helper to get the slot descriptor
     function getSlot() {
@@ -41,10 +46,25 @@ Item {
         // Make inner text alignment match slot alignment
         titleAlignment: root.effectiveAlignment
         valueAlignment: root.effectiveAlignment
-        property var _obj: (entityManager && getSlot() && getSlot().props) ? entityManager.getEntityObject(getSlot().props.entityId) : null
-        entityId: getSlot() && getSlot().props ? getSlot().props.entityId : ""
-        entityTitle: _obj ? _obj.entityTitle : (getSlot() && getSlot().props ? getSlot().props.entityTitle : "")
-        entityValue: _obj ? _obj.entityValue : (getSlot() && getSlot().props ? getSlot().props.entityValue : "")
+        property var _obj: (function(){
+            const s = getSlot();
+            const id = s && s.props ? s.props.entityId : "";
+            return (entityManager && id) ? entityManager.getEntityObject(String(id)) : null;
+        })()
+        entityId: (function(){
+            const s = getSlot();
+            return String(s && s.props ? s.props.entityId : "");
+        })()
+        entityTitle: (function(){
+            if (_obj && typeof _obj.entityTitle !== 'undefined') return String(_obj.entityTitle);
+            const s = getSlot();
+            return String(s && s.props ? s.props.entityTitle : "");
+        })()
+        entityValue: (function(){
+            if (_obj && typeof _obj.entityValue !== 'undefined') return String(_obj.entityValue);
+            const s = getSlot();
+            return String(s && s.props ? s.props.entityValue : "");
+        })()
     }
 
     // Optional debug overlay showing binding info

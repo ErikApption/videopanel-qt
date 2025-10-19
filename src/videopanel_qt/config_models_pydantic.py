@@ -107,7 +107,7 @@ class LayoutConfig(BaseModel):
     """Main layout configuration."""
     model_config = ConfigDict(populate_by_name=True)
     
-    layout_timer_seconds: int = Field(..., alias='LayoutTimerSeconds', gt=0)
+    rotation_timer_seconds: Optional[int] = Field(10, alias='RotationTimerSeconds', gt=0)
     url_rotation: List[URLRotationItem] = Field(..., alias='URLRotation')
     layouts: List[Layout] = Field(..., alias='Layouts')
 
@@ -119,6 +119,11 @@ class LayoutConfig(BaseModel):
         if len(positions) != len(set(positions)):
             raise ValueError('Layout positions must be unique')
         return v
+
+    @property
+    def effective_rotation_seconds(self) -> int:
+        """Return rotation timer seconds, preferring RotationTimerSeconds if provided, else LayoutTimerSeconds."""
+        return int(self.rotation_timer_seconds or self.layout_timer_seconds)
 
     @classmethod
     def load_from_yaml(cls, file_path: Union[str, Path]) -> 'LayoutConfig':

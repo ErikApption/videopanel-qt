@@ -618,6 +618,15 @@ class EntityManager(QObject):
                             self._bottom_columns[col_index].append(entry)
         
         self.logger.info(f"Loaded {len(self._entity_groups)} entities from layout config")
+        # Apply rotation interval from config (RotationTimerSeconds or fallback)
+        try:
+            seconds = layout_config.effective_rotation_seconds  # type: ignore[attr-defined]
+            if seconds and seconds > 0:
+                self.rotationInterval = int(seconds * 1000)
+                self.logger.info(f"Rotation interval set to {seconds}s from layout config")
+        except Exception:
+            # If model doesn't expose property, keep default
+            pass
         # Mark columns as configured and build initial slots
         self._columns_configured = True
         self._rebuild_slots_emit()
@@ -631,7 +640,6 @@ class EntityManager(QObject):
         return {
             'type': 'homeassistant',
             'props': {
-                'entityId': cur.entityId,
                 'entityTitle': cur.entityTitle,
                 'entityValue': cur.entityValue
             }

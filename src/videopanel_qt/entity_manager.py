@@ -87,7 +87,7 @@ class EntityGroupData(QObject):
     def __init__(self, format_str: str = "{0}", parent=None):
         super().__init__(parent)
         self.logger = logging.getLogger(__name__)        
-        self._entity_list = []
+        self._entity_list = []  # type: List[EntityData]
         self._entity_index = 0
         self._format_str = format_str
         global Group_ID_Counter
@@ -105,6 +105,18 @@ class EntityGroupData(QObject):
     @Property(int, notify=entityIndexChanged)
     def entityIndex(self):
         return self._entity_index
+
+    def entityTitle(self) -> str:
+        entity = self._current_entity()
+        if entity:
+            return entity.entityTitle
+        return ""
+
+    def entityValue(self) -> str:
+        entity = self._current_entity()
+        if entity:
+            return entity.entityValue
+        return ""
 
     @entityIndex.setter
     def entityIndex(self, value):
@@ -125,8 +137,17 @@ class EntityGroupData(QObject):
 
         return entity_data
 
-    def _current_entity(self) -> EntityData:
+    def _current_entity(self) -> Optional[EntityData]:
         return self._entity_list[self._entity_index] if 0 <= self._entity_index < len(self._entity_list) else None
+
+    def all_entities(self) -> List[EntityData]:
+        return list(self._entity_list)
+
+    def find_entity(self, entity_id: str) -> Optional[EntityData]:
+        for e in self._entity_list:
+            if e.entityId == entity_id:
+                return e
+        return None
 
 class EntityManager(QObject):
     """Manages Home Assistant entities for dynamic creation in QML"""
@@ -335,47 +356,48 @@ class EntityManager(QObject):
     def _apply_state_updates(self, states: Dict[str, Any]) -> None:
         """Apply fetched states to the tracked entities on the Qt thread."""
         self._last_states = states or {}
-        for entity in self._entity_groups:
-            eid = entity.entityId
-            base_id, attr_path = self._split_entity_and_attribute(eid)
-            entry = states.get(base_id)
-            if not entry:
-                # Optionally mark as unavailable; for now, leave last value
-                continue
-            state = entry.get("state")
-            attrs = entry.get("attributes", {}) or {}
-            unit = attrs.get("unit_of_measurement")
-            device_class = attrs.get("device_class")
-            friendly_name = attrs.get("friendly_name")
+        for group in self._entity_groups:
+            for entity in group._entity_list:
+                eid = entity.entityId
+                base_id, attr_path = self._split_entity_and_attribute(eid)
+                entry = states.get(base_id)
+                if not entry:
+                    # Optionally mark as unavailable; for now, leave last value
+                    continue
+                state = entry.get("state")
+                attrs = entry.get("attributes", {}) or {}
+                unit = attrs.get("unit_of_measurement")
+                device_class = attrs.get("device_class")
+                friendly_name = attrs.get("friendly_name")
 
-            # Update title from friendly name if sensible
-            if friendly_name:
-                entity.entityTitle = str(friendly_name)
+                # Update title from friendly name if sensible
+                if friendly_name:
+                    entity.entityTitle = str(friendly_name)
 
-            # Compose display value (supports attribute path like sun.sun.attribute.next_setting)
-            display_value: str
-            if attr_path:
-                value = attrs
-                for key in attr_path:
-                    if isinstance(value, dict):
-                        value = value.get(key)
-                    else:
-                        value = None
-                        break
-                display_value = "" if value is None else str(value)
-            else:
-                display_value = str(state)
-                if unit and state not in ("on", "off", "unknown", "unavailable"):
-                    display_value = f"{state} {unit}"
-            entity.entityValue = display_value
+                # Compose display value (supports attribute path like sun.sun.attribute.next_setting)
+                display_value: str
+                if attr_path:
+                    value = attrs
+                    for key in attr_path:
+                        if isinstance(value, dict):
+                            value = value.get(key)
+                        else:
+                            value = None
+                            break
+                    display_value = "" if value is None else str(value)
+                else:
+                    display_value = str(state)
+                    if unit and state not in ("on", "off", "unknown", "unavailable"):
+                        display_value = f"{state} {unit}"
+                entity.entityValue = display_value
 
-            # Basic coloring heuristics
-            if (not attr_path) and (eid.startswith("binary_sensor.") or eid.startswith("switch.")) or (not attr_path and str(state).lower() in ("on", "off")):
-                entity.valueColor = "#FFC107" if str(state).lower() == "on" else "#757575"
-            elif device_class == "temperature":
-                entity.valueColor = "#4A9EFF"
-            elif device_class == "humidity":
-                entity.valueColor = "#4CAF50"
+                # Basic coloring heuristics
+                if (not attr_path) and (eid.startswith("binary_sensor.") or eid.startswith("switch.")) or (not attr_path and str(state).lower() in ("on", "off")):
+                    entity.valueColor = "#FFC107" if str(state).lower() == "on" else "#757575"
+                elif device_class == "temperature":
+                    entity.valueColor = "#4A9EFF"
+                elif device_class == "humidity":
+                    entity.valueColor = "#4CAF50"
 
         # Also refresh slot descriptors so QML getSlot().props sees new values
         self._rebuild_slots_emit()
@@ -475,29 +497,25 @@ class EntityManager(QObject):
 
         return entity_group
 
-    def update_entity(self, entity_id: str, title: str = None, value: str = None, 
-                      value_color: str = None):
-        """Update an existing entity's data"""
-        for entity in self._entity_groups:
-            if entity.entityId == entity_id:
-                if title is not None:
-                    entity.entityTitle = title
-                if value is not None:
-                    entity.entityValue = value
-                if value_color is not None:
-                    entity.valueColor = value_color
-                
-                self.logger.debug(f"Updated entity: {entity_id}")
-                return True
-        
-        self.logger.warning(f"Entity not found for update: {entity_id}")
-        return False
+    def update_entity(self, entity_id: str, title: Optional[str] = None, value: Optional[str] = None) -> bool:
+        """Update an existing entity's data by ID across all groups."""
+        entity = self.get_entity(entity_id)
+        if entity is None:
+            self.logger.warning(f"Entity not found for update: {entity_id}")
+            return False
+        if title is not None:
+            entity.entityTitle = title
+        if value is not None:
+            entity.entityValue = value
+        self.logger.debug(f"Updated entity: {entity_id}")
+        return True
     
-    def get_entity(self, entity_id: str) -> Optional[EntityGroupData]:
-        """Get an entity by ID"""
-        for entity in self._entity_groups:
-            if entity.entityId == entity_id:
-                return entity
+    def get_entity(self, entity_id: str) -> Optional[EntityData]:
+        """Get an EntityData by ID across all groups."""
+        for group in self._entity_groups:
+            found = group.find_entity(entity_id)
+            if found:
+                return found
         return None
 
     @Slot(str, result=QObject)
@@ -555,13 +573,16 @@ class EntityManager(QObject):
         # Refresh values now that entities are known
         self._update_entities()
 
-    def _slot_from_entity(self, e: EntityGroupData) -> Dict[str, Any]:
+    def _slot_from_entity(self, group: EntityGroupData) -> Dict[str, Any]:
+        cur = group._current_entity()
+        if cur is None:
+            return { 'type': 'homeassistant', 'props': { 'entityId': '', 'entityTitle': '', 'entityValue': '' } }
         return {
             'type': 'homeassistant',
             'props': {
-                'entityId': e.entityId,
-                'entityTitle': e.entityTitle,
-                'entityValue': e.entityValue
+                'entityId': cur.entityId,
+                'entityTitle': cur.entityTitle,
+                'entityValue': cur.entityValue
             }
         }
 

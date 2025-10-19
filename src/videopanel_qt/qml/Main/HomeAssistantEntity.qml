@@ -8,8 +8,8 @@ Rectangle {
     
     // Public properties for the component
     property string entityId: ""  // Home Assistant entity ID
-    property string entityTitle: "Entity Title"
-    property string entityValue: "Unknown"
+    property string entityTitle: "..."
+    property string entityValue: "..."
     property color backgroundColor: Theme.overlayBackground
     property color titleColor: Theme.textPrimary
     property color valueColor: Theme.valueDefault
@@ -35,27 +35,8 @@ Rectangle {
     border.width: borderWidth
     radius: cornerRadius
     
-    // Connect to Home Assistant updates if available
-    Component.onCompleted: {
-        if (typeof homeAssistant !== "undefined" && entityId !== "") {
-            // Initialize with data from Home Assistant
-            updateFromHA()
-            
-            // Connect to updates
-            homeAssistant.entityUpdated.connect(onEntityUpdated)
-        }
-    }
-    
-    // Handle entity updates from Home Assistant
-    function onEntityUpdated(id, title, value, unit) {
-        if (id === entityId) {
-            entityTitle = title
-            entityValue = value
-            
-            // Update colors based on value for certain entity types
-            updateValueColor()
-        }
-    }
+    // React to Python-driven updates via bound properties
+    onEntityValueChanged: updateValueColor()
     
     // Update value color based on entity state
     function updateValueColor() {
@@ -70,14 +51,7 @@ Rectangle {
         }
     }
     
-    // Get initial data from Home Assistant
-    function updateFromHA() {
-        if (typeof homeAssistant !== "undefined" && entityId !== "") {
-            entityTitle = homeAssistant.getEntityTitle(entityId)
-            entityValue = homeAssistant.getEntityValue(entityId)
-            updateValueColor()
-        }
-    }
+    // Initial values should be provided by Python via bound properties
     
     // Layout for title and value
     ColumnLayout {

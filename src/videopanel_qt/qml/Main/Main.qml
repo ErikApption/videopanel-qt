@@ -11,6 +11,7 @@ Window {
     height: 1080
     visible: true
     title: "Video Panel"
+    property bool debug: false
 
     property string currentVideo: Qt.resolvedUrl("../../../../flowers.mp4")
     property bool isFullScreen: visibility === Window.FullScreen
@@ -52,6 +53,16 @@ Window {
             currentVideo = videoFilePath;
         }
         updateThemeScale();
+    }
+
+    // Toggle debug overlay with Ctrl+D
+    Shortcut {
+        sequences: [ StandardKey.Unknown ] // placeholder to keep structure
+        enabled: false
+    }
+    Shortcut {
+        sequences: [ "Ctrl+D" ]
+        onActivated: mainWindow.debug = !mainWindow.debug
     }
 
     // Timer to update time display during playback
@@ -119,6 +130,7 @@ Window {
                             alignment: "left"
                             position: "top"
                             slotIndex: 0
+                            debug: mainWindow.debug
                             mediaPlayer: mediaPlayer
                         }
                     }
@@ -132,6 +144,7 @@ Window {
                             alignment: "center"
                             position: "top"
                             slotIndex: 1
+                            debug: mainWindow.debug
                             mediaPlayer: mediaPlayer
                         }
                     }
@@ -145,6 +158,7 @@ Window {
                             alignment: "right"
                             position: "top"
                             slotIndex: 2
+                            debug: mainWindow.debug
                             mediaPlayer: mediaPlayer
                         }
                     }
@@ -179,6 +193,7 @@ Window {
                             alignment: "left"
                             position: "bottom"
                             slotIndex: 0
+                            debug: mainWindow.debug
                             mediaPlayer: mediaPlayer
                         }
                     }
@@ -192,6 +207,7 @@ Window {
                             alignment: "center"
                             position: "bottom"
                             slotIndex: 1
+                            debug: mainWindow.debug
                             mediaPlayer: mediaPlayer
                         }
                     }
@@ -205,6 +221,7 @@ Window {
                             alignment: "right"
                             position: "bottom"
                             slotIndex: 2
+                            debug: mainWindow.debug
                             mediaPlayer: mediaPlayer
                         }
                     }

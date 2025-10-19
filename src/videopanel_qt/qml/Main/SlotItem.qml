@@ -9,6 +9,7 @@ Item {
     id: root
 
     // Parameters
+    property bool debug: false
     property string position: "top"   // "top" or "bottom"
     property int slotIndex: 0
     property MediaPlayer mediaPlayer
@@ -44,6 +45,28 @@ Item {
         entityId: getSlot() && getSlot().props ? getSlot().props.entityId : ""
         entityTitle: _obj ? _obj.entityTitle : (getSlot() && getSlot().props ? getSlot().props.entityTitle : "")
         entityValue: _obj ? _obj.entityValue : (getSlot() && getSlot().props ? getSlot().props.entityValue : "")
+    }
+
+    // Optional debug overlay showing binding info
+    Rectangle {
+        anchors.fill: parent
+        color: "#00000000"
+        visible: root.debug
+        border.color: "#44FF00"
+        border.width: 1
+        Text {
+            anchors.left: parent.left
+            anchors.bottom: parent.bottom
+            anchors.margins: 4
+            color: "#A0FF00"
+            font.pixelSize: 10
+            text: {
+                const s = getSlot();
+                const id = s && s.props ? s.props.entityId : "";
+                const ok = (entityManager && id) ? (entityManager.getEntityObject(id) !== null) : false;
+                return position + "[" + slotIndex + "] id=" + id + " obj=" + (ok?"ok":"null");
+            }
+        }
     }
 
     // Date/Time view

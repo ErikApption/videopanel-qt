@@ -122,6 +122,12 @@ class EntityGroupData(QObject):
     def entityIndex(self, value):
         self._set_property('_entity_index', value, self.entityIndexChanged)
 
+    def advance_index(self):
+        if not self._entity_list:
+            return
+        self._entity_index = (self._entity_index + 1) % len(self._entity_list)
+        self.entityIndexChanged.emit()
+
     def add_entity(self, entity_id: str, title: str, value: str = "Unknown") -> EntityData:
         """Add a new entity to the manager"""
 
@@ -167,6 +173,19 @@ class EntityManager(QObject):
         # Each slot item is a dict like { 'type': 'homeassistant'|'datetime'|'mediaplayer', 'props': {..} }
         self._top_slots = []
         self._bottom_slots = []
+        # Column-based layout: each column has a list of items (groups or providers)
+        # Each item is a dict: {'type': 'group', 'group': EntityGroupData} or {'type':'provider','provider': 'datetime'|'mediaplayer'}
+        self._top_columns: List[List[Dict[str, Any]]] = [[], [], []]
+        self._bottom_columns: List[List[Dict[str, Any]]] = [[], [], []]
+        self._top_col_idx: List[int] = [0, 0, 0]
+        self._bottom_col_idx: List[int] = [0, 0, 0]
+        self._columns_configured = False
+        # Global rotation control
+        self._rotation_interval_ms = 10000
+        self._rotation_timer = QTimer(self)
+        self._rotation_timer.setInterval(self._rotation_interval_ms)
+        self._rotation_timer.timeout.connect(self._advance_all_groups)
+        self._rotation_timer.start()
 
         self.logger = logging.getLogger(__name__)
         # Background websocket state
@@ -480,7 +499,7 @@ class EntityManager(QObject):
     def add_group(self, format_str: str = "{0}", position: str = "top") -> EntityGroupData:
         """Add a new entity to the manager"""
         
-        entity_group = EntityGroupData(format_str=format_str)
+        entity_group = EntityGroupData(format_str=format_str, parent=self)
 
         self._entity_groups.append(entity_group)
 
@@ -538,6 +557,11 @@ class EntityManager(QObject):
     def load_from_layout_config(self, layout_config: 'LayoutConfig'):
         """Load entities from layout configuration"""
         self.clear_entities()
+        # Reset columns
+        self._top_columns = [[], [], []]
+        self._bottom_columns = [[], [], []]
+        self._top_col_idx = [0, 0, 0]
+        self._bottom_col_idx = [0, 0, 0]
         
         layouts = layout_config.layouts
         
@@ -545,30 +569,57 @@ class EntityManager(QObject):
             position_str = layout.position
             items = layout.items
             
-            # Map position string to our position system
-            if "Top" in position_str:
+            # Map position string to our position system and column index
+            if position_str.startswith("Top"):
                 position = "top"
+                col_map = {"TopLeft": 0, "TopCenter": 1, "TopRight": 2}
+                col_index = col_map.get(position_str, 0)
             else:
                 position = "bottom"
+                col_map = {"BottomLeft": 0, "BottomCenter": 1, "BottomRight": 2}
+                col_index = col_map.get(position_str, 0)
             
             # Process items in this layout
             for item in items:
-                entities = item.entities or []
-                format_str = item.format or "{0}"
-                group = self.add_group(position=position, format_str=format_str)
-                for entity_id in entities:
-                    # Create a temporary display title from entity ID
-                    title = entity_id.replace("sensor.", "").replace("binary_sensor.", "").replace("_", " ").title()
-                    
-                    # Add the entity
-                    group.add_entity(
-                        entity_id=entity_id,
-                        title=title,
-                        value="Loading..."
-                    )
+                if item.entities:
+                    entities = item.entities or []
+                    format_str = item.format or "{0}"
+                    group = self.add_group(position=position, format_str=format_str)
+                    for entity_id in entities:
+                        # Create a temporary display title from entity ID
+                        title = entity_id.replace("sensor.", "").replace("binary_sensor.", "").replace("_", " ").title()
+                        
+                        # Add the entity
+                        group.add_entity(
+                            entity_id=entity_id,
+                            title=title,
+                            value="Loading..."
+                        )
+                    # Append group to the column
+                    if position == "top":
+                        self._top_columns[col_index].append({"type": "group", "group": group})
+                    else:
+                        self._bottom_columns[col_index].append({"type": "group", "group": group})
+                elif item.item_provider:
+                    provider = item.item_provider.lower()
+                    slot_type = None
+                    if provider == "time":
+                        slot_type = "datetime"
+                    elif provider in ("video", "playlist"):
+                        slot_type = "mediaplayer"
+                    elif provider == "debug":
+                        # No dedicated QML view; skip or map to a known type if desired
+                        slot_type = None
+                    if slot_type:
+                        entry = {"type": "provider", "provider": slot_type}
+                        if position == "top":
+                            self._top_columns[col_index].append(entry)
+                        else:
+                            self._bottom_columns[col_index].append(entry)
         
         self.logger.info(f"Loaded {len(self._entity_groups)} entities from layout config")
-        # Initialize default slots from first three in each group
+        # Mark columns as configured and build initial slots
+        self._columns_configured = True
         self._rebuild_slots_emit()
         # Refresh values now that entities are known
         self._update_entities()
@@ -587,14 +638,77 @@ class EntityManager(QObject):
         }
 
     def _rebuild_slots_emit(self) -> None:
-        self._top_slots = [self._slot_from_entity(e) for e in self._top_entities[:3]]
-        self._bottom_slots = [self._slot_from_entity(e) for e in self._bottom_entities[:3]]
+        if self._columns_configured:
+            # Build 3-element arrays (None for empty columns)
+            top_slots: List[Optional[Dict[str, Any]]] = [None, None, None]
+            bottom_slots: List[Optional[Dict[str, Any]]] = [None, None, None]
+            for i in range(3):
+                if self._top_columns[i]:
+                    item = self._top_columns[i][self._top_col_idx[i] % len(self._top_columns[i])]
+                    top_slots[i] = self._slot_from_column_item(item)
+                if self._bottom_columns[i]:
+                    item = self._bottom_columns[i][self._bottom_col_idx[i] % len(self._bottom_columns[i])]
+                    bottom_slots[i] = self._slot_from_column_item(item)
+            self._top_slots = top_slots
+            self._bottom_slots = bottom_slots
+        else:
+            self._top_slots = [self._slot_from_entity(e) for e in self._top_entities[:3]]
+            self._bottom_slots = [self._slot_from_entity(e) for e in self._bottom_entities[:3]]
         self.topSlotsChanged.emit()
         self.bottomSlotsChanged.emit()
+
+    def _slot_from_column_item(self, item: Dict[str, Any]) -> Dict[str, Any]:
+        if not item:
+            return {}
+        if item.get("type") == "group":
+            return self._slot_from_entity(item["group"])
+        if item.get("type") == "provider":
+            p = item.get("provider")
+            if p in ("datetime", "mediaplayer"):
+                return {"type": p}
+        return {}
+
+    @Property(int)
+    def rotationInterval(self) -> int:
+        return int(self._rotation_interval_ms)
+
+    @rotationInterval.setter
+    def rotationInterval(self, ms: int) -> None:
+        if ms and ms > 0 and ms != self._rotation_interval_ms:
+            self._rotation_interval_ms = int(ms)
+            self._rotation_timer.setInterval(self._rotation_interval_ms)
     
     def _update_entities(self):
         """No-op; websocket now drives updates. Left for compatibility if called elsewhere."""
         self._do_fetch_and_schedule_apply()
+
+    def _advance_all_groups(self) -> None:
+        """Advance rotation across columns and within groups, then refresh slots."""
+        changed = False
+        # Advance column indices
+        for i in range(3):
+            if len(self._top_columns[i]) > 1:
+                self._top_col_idx[i] = (self._top_col_idx[i] + 1) % len(self._top_columns[i])
+                changed = True
+            if len(self._bottom_columns[i]) > 1:
+                self._bottom_col_idx[i] = (self._bottom_col_idx[i] + 1) % len(self._bottom_columns[i])
+                changed = True
+        # Also advance active group within each column item (if group)
+        for cols in (self._top_columns, self._bottom_columns):
+            for col_items in cols:
+                if not col_items:
+                    continue
+                # Advance current item within group to provide variety even if single group
+                # Determine current index for this column list
+                # We don't have per-list index here; just advance all groups
+                for it in col_items:
+                    if it.get("type") == "group":
+                        grp = it.get("group")
+                        if grp and len(grp.all_entities()) > 1:
+                            grp.advance_index()
+                            changed = True
+        if changed:
+            self._rebuild_slots_emit()
 
 
 # Register the types for QML

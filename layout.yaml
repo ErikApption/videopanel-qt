@@ -43,5 +43,5 @@ Layouts:
   - Position: "TopCenter"
     TextSize: 3
     Items:
-      - Entities: ["sensor.siriusxm_artist", "sensor.siriusxm_track"]
-        Format: "{0} - {1}"
+      - Entities: ["media_player.kitchen_mpd"]
+        

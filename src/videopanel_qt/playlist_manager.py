@@ -75,6 +75,70 @@ class VideoPlaylist:
         return self.video_items.copy()
     
     @classmethod
+    def _parse_m3u_file(cls, m3u_path: str) -> List[VideoItem]:
+        """
+        Parse an M3U file and return a list of VideoItem objects.
+        
+        Args:
+            m3u_path: Path to the M3U file
+            
+        Returns:
+            List of VideoItem objects parsed from the M3U file
+        """
+        video_items = []
+        
+        try:
+            with open(m3u_path, 'r', encoding='utf-8') as file:
+                lines = file.readlines()
+            
+            current_title = None
+            m3u_dir = Path(m3u_path).parent
+            
+            for line in lines:
+                line = line.strip()
+                
+                # Skip empty lines and comments (except EXTINF)
+                if not line or line.startswith('#EXTM3U'):
+                    continue
+                
+                # Parse EXTINF lines for title information
+                if line.startswith('#EXTINF:'):
+                    # Extract title from EXTINF line
+                    # Format: #EXTINF:duration,title
+                    parts = line.split(',', 1)
+                    if len(parts) > 1:
+                        current_title = parts[1].strip()
+                    continue
+                
+                # Skip other comment lines
+                if line.startswith('#'):
+                    continue
+                
+                # This should be a video URI/path
+                video_uri = line
+                
+                # If it's a relative path, resolve it relative to the M3U file directory
+                if not Path(video_uri).is_absolute() and not video_uri.startswith(('http://', 'https://', 'ftp://')):
+                    video_uri = str(m3u_dir / video_uri)
+                
+                video_items.append(VideoItem(
+                    video_uri=video_uri,
+                    title=current_title
+                ))
+                
+                # Reset title for next item
+                current_title = None
+                
+            logger.debug(f"Parsed M3U file '{m3u_path}' with {len(video_items)} items")
+            
+        except FileNotFoundError:
+            logger.warning(f"M3U file not found: {m3u_path}")
+        except Exception as e:
+            logger.error(f"Error parsing M3U file '{m3u_path}': {e}")
+        
+        return video_items
+
+    @classmethod
     def from_dict(cls, data: Dict[str, Any], playlist_dir: Optional[Path] = None) -> 'VideoPlaylist':
         """Create VideoPlaylist from dictionary data."""
         video_items = []
@@ -96,7 +160,11 @@ class VideoPlaylist:
             # If M3U path is relative and we have a playlist directory, resolve it relative to playlist
             if playlist_dir and not Path(m3u_path).is_absolute():
                 m3u_path = str(playlist_dir / m3u_path)
-            video_items.append(VideoItem(video_uri=m3u_path))
+            
+            # Parse the M3U file and add all videos from it
+            m3u_items = cls._parse_m3u_file(m3u_path)
+            video_items.extend(m3u_items)
+            
         logger.debug(f"Loaded playlist '{data.get('Name', '')}' with {len(video_items)} items")
         return cls(
             name=data.get('Name', ''),

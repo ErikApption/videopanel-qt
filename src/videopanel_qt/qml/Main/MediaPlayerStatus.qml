@@ -59,7 +59,7 @@ ColumnLayout {
 
     Text {
         text: getPlaybackStatusText()
-        color: Theme.textPrimary
+        color: Theme.valueDefault    
         font.family: Theme.family
         font.pixelSize: Theme.titleSize
         font.bold: true

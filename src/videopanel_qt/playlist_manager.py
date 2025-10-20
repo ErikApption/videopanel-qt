@@ -75,7 +75,7 @@ class VideoPlaylist:
         return self.video_items.copy()
     
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> 'VideoPlaylist':
+    def from_dict(cls, data: Dict[str, Any], playlist_dir: Optional[Path] = None) -> 'VideoPlaylist':
         """Create VideoPlaylist from dictionary data."""
         video_items = []
         
@@ -92,8 +92,11 @@ class VideoPlaylist:
         
         # Handle M3U files (legacy format)
         if 'M3U' in data:
-            # For M3U files, create a single VideoItem pointing to the M3U file
-            video_items.append(VideoItem(video_uri=data['M3U']))
+            m3u_path = data['M3U']
+            # If M3U path is relative and we have a playlist directory, resolve it relative to playlist
+            if playlist_dir and not Path(m3u_path).is_absolute():
+                m3u_path = str(playlist_dir / m3u_path)
+            video_items.append(VideoItem(video_uri=m3u_path))
         logger.debug(f"Loaded playlist '{data.get('Name', '')}' with {len(video_items)} items")
         return cls(
             name=data.get('Name', ''),
@@ -278,8 +281,9 @@ class PlaylistManager(QObject):
                 raise Exception(f"Cannot read playlist {file_path}")
             
             playlist_items = []
+            playlist_dir = Path(file_path).parent
             for item_data in playlist_data:
-                playlist = VideoPlaylist.from_dict(item_data)
+                playlist = VideoPlaylist.from_dict(item_data, playlist_dir)
                 playlist.current_file_path = str(Path(file_path).resolve())
                 playlist_items.append(playlist)
             

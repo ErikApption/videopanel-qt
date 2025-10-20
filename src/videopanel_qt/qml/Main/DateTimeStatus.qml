@@ -27,14 +27,13 @@ ColumnLayout {
         }
     }
 
-    // Current time display
+    // Current date display
     Text {
-        text: getCurrentTime()
+        text: getCurrentDate()
         color: Theme.textPrimary
         font.family: Theme.family
-        font.pixelSize: Theme.valueSize
-        font.bold: true
-        font.variableAxes: Theme.fontVariableAxesBold
+        font.pixelSize: Theme.titleSize
+        font.variableAxes: Theme.fontVariableAxes
         Layout.fillWidth: true
         horizontalAlignment: {
             switch (root.alignment) {
@@ -48,15 +47,16 @@ ColumnLayout {
         }
     }
 
-    // Current date display
+    // Current time display
     Text {
-        text: getCurrentDate()
-        color: Theme.textPrimary
+        text: getCurrentTime()
+        color: Theme.valueDefault
         font.family: Theme.family
-        font.pixelSize: Theme.titleSize
-        font.variableAxes: Theme.fontVariableAxes
-        Layout.fillWidth: true
+        font.pixelSize: Theme.valueSize
+        font.bold: true
         Layout.topMargin: -20
+        font.variableAxes: Theme.fontVariableAxesBold
+        Layout.fillWidth: true
         horizontalAlignment: {
             switch (root.alignment) {
             case "center":

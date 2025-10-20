@@ -65,6 +65,17 @@ Window {
             currentVideo = videoFilePath;
         }
         updateThemeScale();
+        // Ensure the window can receive key events
+        mainWindow.requestActivate();
+    }
+    
+    // Handle fullscreen mode changes
+    onIsFullScreenChanged: {
+        if (isFullScreen) {
+            // Ensure we can receive key events in fullscreen
+            mainWindow.requestActivate();
+            console.log("Entered fullscreen mode - click or press any key to exit");
+        }
     }
 
     // Toggle debug overlay with Ctrl+D
@@ -75,6 +86,50 @@ Window {
     Shortcut {
         sequences: [ "Ctrl+D" ]
         onActivated: mainWindow.debug = !mainWindow.debug
+    }
+
+    // Close application in fullscreen mode with specific key combinations
+    Shortcut {
+        sequences: [ StandardKey.Cancel, StandardKey.Quit ]
+        enabled: mainWindow.isFullScreen
+        onActivated: Qt.quit()
+    }
+    
+    // Additional shortcuts for common exit keys
+    Shortcut {
+        sequence: "Escape"
+        enabled: mainWindow.isFullScreen
+        onActivated: {
+            console.log("Escape pressed in fullscreen mode, closing application")
+            Qt.quit()
+        }
+    }
+    
+    Shortcut {
+        sequence: "Space"
+        enabled: mainWindow.isFullScreen
+        onActivated: {
+            console.log("Space pressed in fullscreen mode, closing application")
+            Qt.quit()
+        }
+    }
+    
+    Shortcut {
+        sequence: "Return"
+        enabled: mainWindow.isFullScreen
+        onActivated: {
+            console.log("Enter pressed in fullscreen mode, closing application")
+            Qt.quit()
+        }
+    }
+    
+    // Universal key handler for any key press in fullscreen mode
+    Keys.onPressed: function(event) {
+        if (mainWindow.isFullScreen) {
+            console.log("Key pressed in fullscreen mode (" + event.key + "), closing application")
+            event.accepted = true
+            Qt.quit()
+        }
     }
 
     // Timer to update time display during playback
@@ -105,6 +160,21 @@ Window {
         // - Automatic skipping of problematic videos
         // - Timeout protection to prevent hanging
         // - Suppressed Qt multimedia logging noise
+    }
+
+    // Mouse area for fullscreen mode - click anywhere to close
+    MouseArea {
+        anchors.fill: parent
+        enabled: mainWindow.isFullScreen
+        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+        onClicked: function(mouse) {
+            if (mainWindow.isFullScreen) {
+                console.log("Mouse clicked in fullscreen mode, closing application")
+                Qt.quit()
+            }
+        }
+        // Make sure this doesn't block other mouse interactions when not in fullscreen
+        propagateComposedEvents: !mainWindow.isFullScreen
     }
 
     ColumnLayout {
@@ -267,6 +337,51 @@ Window {
                     return "Stopped";
                 default:
                     return "Unknown";
+                }
+            }
+        }
+    }
+
+    // Fullscreen exit hint overlay
+    Rectangle {
+        id: exitHint
+        anchors.bottom: parent.bottom
+        anchors.right: parent.right
+        anchors.bottomMargin: 20
+        anchors.rightMargin: 20
+        width: exitHintText.width + 20
+        height: exitHintText.height + 10
+        color: "#80000000"  // Semi-transparent black
+        radius: 5
+        visible: mainWindow.isFullScreen
+        opacity: 0.7
+
+        Text {
+            id: exitHintText
+            anchors.centerIn: parent
+            text: "Click or press any key to exit"
+            color: "#FFFFFF"
+            font.family: globalFontConfig.family
+            font.pixelSize: globalFontConfig.uiSize
+            font.variableAxes: {"wght": 400}
+        }
+
+        // Auto-hide after 10 seconds
+        Timer {
+            id: exitHintTimer
+            interval: 10000
+            running: mainWindow.isFullScreen
+            onTriggered: exitHint.visible = false  // Hide completely
+        }
+
+        // Show hint again when entering fullscreen mode
+        Connections {
+            target: mainWindow
+            function onIsFullScreenChanged() {
+                if (mainWindow.isFullScreen) {
+                    exitHint.visible = true
+                    exitHint.opacity = 0.7
+                    exitHintTimer.restart()
                 }
             }
         }

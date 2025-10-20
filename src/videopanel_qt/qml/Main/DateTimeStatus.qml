@@ -12,6 +12,10 @@ ColumnLayout {
     property bool showDayOfWeek: true
     // Horizontal text alignment: "left" | "center" | "right"
     property string alignment: "right"
+    
+    // Properties that will be updated by the timer to trigger re-evaluation
+    property string currentTimeText: getCurrentTime()
+    property string currentDateText: getCurrentDate()
 
     spacing: 0
 
@@ -22,14 +26,15 @@ ColumnLayout {
         running: true
         repeat: true
         onTriggered: {
-            // Force re-evaluation of time bindings
-            root.updateTime();
+            // Update time and date properties to trigger re-evaluation
+            root.currentTimeText = root.getCurrentTime();
+            root.currentDateText = root.getCurrentDate();
         }
     }
 
     // Current date display
     Text {
-        text: getCurrentDate()
+        text: root.currentDateText
         color: Theme.textPrimary
         font.family: Theme.family
         font.pixelSize: Theme.titleSize
@@ -49,7 +54,7 @@ ColumnLayout {
 
     // Current time display
     Text {
-        text: getCurrentTime()
+        text: root.currentTimeText
         color: Theme.valueDefault
         font.family: Theme.family
         font.pixelSize: Theme.valueSize
@@ -88,9 +93,10 @@ ColumnLayout {
     //     visible: showDayOfWeek
     // }
 
-    function updateTime() {
-    // This function doesn't need to do anything,
-    // it just triggers re-evaluation of the text bindings
+    // Initialize time on component completion
+    Component.onCompleted: {
+        currentTimeText = getCurrentTime();
+        currentDateText = getCurrentDate();
     }
 
     function getCurrentTime() {

@@ -9,21 +9,50 @@ ColumnLayout {
     // Horizontal text alignment: "left" | "center" | "right"
     property string alignment: "left"
     
-    spacing: 20
+    spacing: 10
 
-    Text {
-        text: "Playlist: " + ((typeof playlistManager !== "undefined" && playlistManager && playlistManager.currentPlaylistName)
-                               ? playlistManager.currentPlaylistName
-                               : "Loading...")
-        color: Theme.textPrimary
-        font.pixelSize: Theme.titleSize
-        font.bold: true
+    Item {
         Layout.fillWidth: true
-        horizontalAlignment: {
-            switch (alignment) {
-                case "center": return Text.AlignHCenter
-                case "right": return Text.AlignRight
-                default: return Text.AlignLeft
+        height: playlistRow.height
+        
+        Row {
+            id: playlistRow
+            anchors.horizontalCenter: {
+                switch (alignment) {
+                    case "center": return parent.horizontalCenter
+                    default: return undefined
+                }
+            }
+            anchors.left: {
+                switch (alignment) {
+                    case "left": return parent.left
+                    case "center": return undefined
+                    default: return parent.left
+                }
+            }
+            anchors.right: {
+                switch (alignment) {
+                    case "right": return parent.right
+                    default: return undefined
+                }
+            }
+            
+            Text {
+                text: "Playlist: "
+                color: Theme.textPrimary
+                font.family: Theme.family
+                font.pixelSize: Theme.titleSize
+                font.variableAxes: Theme.fontVariableAxesBold
+            }
+            
+            Text {
+                text: (typeof playlistManager !== "undefined" && playlistManager && playlistManager.currentPlaylistName)
+                      ? playlistManager.currentPlaylistName
+                      : "Loading..."
+                color: Theme.textPrimary
+                font.family: Theme.family
+                font.pixelSize: Theme.titleSize
+                font.variableAxes: Theme.fontVariableAxes
             }
         }
     }
@@ -31,8 +60,10 @@ ColumnLayout {
     Text {
         text: getPlaybackStatusText()
         color: Theme.textPrimary
+        font.family: Theme.family
         font.pixelSize: Theme.titleSize
         font.bold: true
+        font.variableAxes: Theme.fontVariableAxesBold
         Layout.fillWidth: true
         horizontalAlignment: {
             switch (alignment) {
@@ -64,7 +95,9 @@ ColumnLayout {
     Text {
         text: getTimeInfo()
         color: Theme.textPrimary
+        font.family: Theme.family
         font.pixelSize: Theme.uiSize
+        font.variableAxes: Theme.fontVariableAxes
         Layout.fillWidth: true
         horizontalAlignment: {
             switch (alignment) {

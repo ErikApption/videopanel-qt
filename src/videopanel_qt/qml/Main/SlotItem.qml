@@ -79,7 +79,9 @@ Item {
             anchors.bottom: parent.bottom
             anchors.margins: 4
             color: "#A0FF00"
+            font.family: Theme.family
             font.pixelSize: 10
+            font.variableAxes: Theme.fontVariableAxes
             text: {
                 const s = getSlot();
                 const id = s && s.props ? s.props.entityId : "";

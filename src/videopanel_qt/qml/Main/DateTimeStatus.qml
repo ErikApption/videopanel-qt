@@ -31,8 +31,10 @@ ColumnLayout {
     Text {
         text: getCurrentTime()
         color: Theme.textPrimary
+        font.family: Theme.family
         font.pixelSize: Theme.valueSize
         font.bold: true
+        font.variableAxes: Theme.fontVariableAxesBold
         Layout.fillWidth: true
         horizontalAlignment: {
             switch (root.alignment) {
@@ -50,7 +52,9 @@ ColumnLayout {
     Text {
         text: getCurrentDate()
         color: Theme.textPrimary
+        font.family: Theme.family
         font.pixelSize: Theme.titleSize
+        font.variableAxes: Theme.fontVariableAxes
         Layout.fillWidth: true
         Layout.topMargin: -20
         horizontalAlignment: {

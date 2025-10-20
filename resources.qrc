@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<RCC>
+    <qresource prefix="/fonts">
+        <file>fonts/Montserrat-VariableFont_wght.ttf</file>
+        <file>fonts/Montserrat-Italic-VariableFont_wght.ttf</file>
+    </qresource>
+</RCC>

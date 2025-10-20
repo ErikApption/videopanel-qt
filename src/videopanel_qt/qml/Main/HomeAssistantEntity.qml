@@ -67,6 +67,7 @@ Rectangle {
             font.pixelSize: titleFontSize
             font.bold: titleBold
             font.family: Theme.family
+            font.variableAxes: titleBold ? Theme.fontVariableAxesBold : Theme.fontVariableAxes
             
             Layout.fillWidth: true
             horizontalAlignment: {
@@ -89,6 +90,7 @@ Rectangle {
             font.pixelSize: valueFontSize
             font.bold: valueBold
             font.family: Theme.family
+            font.variableAxes: valueBold ? Theme.fontVariableAxesBold : Theme.fontVariableAxes
             
             Layout.fillWidth: true
             horizontalAlignment: {

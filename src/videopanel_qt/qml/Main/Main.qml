@@ -17,11 +17,23 @@ Window {
     property bool isFullScreen: visibility === Window.FullScreen
     property string currentPlaylistName: ""
 
+    // Custom font loader for the main window
+    property FontLoader montserratFont: FontLoader {
+        source: Qt.resolvedUrl("../../../../fonts/Montserrat-VariableFont_wght.ttf")
+        onStatusChanged: {
+            if (status === FontLoader.Ready) {
+                console.log("Main window: Montserrat font loaded successfully. Font name:", name)
+            } else if (status === FontLoader.Error) {
+                console.warn("Main window: Failed to load Montserrat font from:", source)
+            }
+        }
+    }
+
     // Global font configuration
     property alias globalFontConfig: fontConfig
     QtObject {
         id: fontConfig
-        property string family: "Arial"
+        property string family: montserratFont.status === FontLoader.Ready ? montserratFont.name : "Montserrat"
         property int titleSize: 14
         property int valueSize: 18
         property int uiSize: 12
@@ -238,6 +250,7 @@ Window {
             visible: !mainWindow.isFullScreen  // Hide when in fullscreen mode
             font.family: globalFontConfig.family
             font.pixelSize: globalFontConfig.uiSize
+            font.variableAxes: {"wght": 400}
 
             function getStatusText() {
                 switch (mediaPlayer.playbackState) {

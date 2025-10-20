@@ -46,25 +46,33 @@ Item {
         // Make inner text alignment match slot alignment
         titleAlignment: root.effectiveAlignment
         valueAlignment: root.effectiveAlignment
-        property var _obj: (function(){
+        
+        // Get the entity object once and bind to its properties
+        property var _obj: {
             const s = getSlot();
             const id = s && s.props ? s.props.entityId : "";
             return (entityManager && id) ? entityManager.getEntityObject(String(id)) : null;
-        })()
-        entityId: (function(){
+        }
+        
+        entityId: {
             const s = getSlot();
             return String(s && s.props ? s.props.entityId : "");
-        })()
-        entityTitle: (function(){
-            if (_obj && typeof _obj.entityTitle !== 'undefined') return String(_obj.entityTitle);
+        }
+        
+        // Bind directly to the entity object's properties for reactive updates
+        // The Python @Property decorators already return strings, just access them
+        entityTitle: _obj ? _obj.entityTitle : (function(){
             const s = getSlot();
-            return String(s && s.props ? s.props.entityTitle : "");
+            return s && s.props && s.props.entityTitle ? String(s.props.entityTitle) : "";
         })()
-        entityValue: (function(){
-            if (_obj && typeof _obj.entityValue !== 'undefined') return String(_obj.entityValue);
+        
+        entityValue: _obj ? _obj.entityValue : (function(){
             const s = getSlot();
-            return String(s && s.props ? s.props.entityValue : "");
+            return s && s.props && s.props.entityValue ? String(s.props.entityValue) : "";
         })()
+        
+        entityIcon: _obj ? _obj.entityIcon : ""
+        valueColor: _obj ? _obj.valueColor : Theme.valueDefault
     }
 
     // Optional debug overlay showing binding info

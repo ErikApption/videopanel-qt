@@ -58,7 +58,14 @@ ColumnLayout {
     }
 
     Text {
-        text: getPlaybackStatusText()
+        text: {
+            // Directly bind to properties to ensure updates when they change
+            var playbackState = mediaPlayer.playbackState;
+            var currentTitle = (typeof playlistInfo !== "undefined" && playlistInfo.currentItemTitle !== "") 
+                              ? playlistInfo.currentItemTitle 
+                              : "";
+            return getPlaybackStatusText(playbackState, currentTitle);
+        }
         color: Theme.valueDefault    
         font.family: Theme.family
         font.pixelSize: Theme.titleSize
@@ -108,10 +115,19 @@ ColumnLayout {
         }
     }
 
-    function getPlaybackStatusText() {
-        switch (mediaPlayer.playbackState) {
+    function getPlaybackStatusText(playbackState, currentTitle) {
+        switch (playbackState) {
         case MediaPlayer.PlayingState:
-            return "▶ Playing";
+            // Show play symbol with current video title
+            var title = "";
+            if (currentTitle !== "") {
+                title = currentTitle;
+            } else {
+                // Fallback: extract filename from URL
+                var source = mediaPlayer.source.toString();
+                title = source.substring(source.lastIndexOf('/') + 1);
+            }
+            return "▶ " + title;
         case MediaPlayer.PausedState:
             return "⏸ Paused";
         case MediaPlayer.StoppedState:

@@ -12,6 +12,8 @@ import ssl
 try:
     import websockets  # type: ignore
     _HAS_WEBSOCKETS = True
+    # Disable debug logging for websockets.client to reduce noise
+    logging.getLogger('websockets.client').setLevel(logging.WARNING)
 except Exception:
     websockets = None  # type: ignore
     _HAS_WEBSOCKETS = False
@@ -49,15 +51,18 @@ class EntityData(QObject):
     
     def _set_property(self, attr_name, value, signal):
         """Helper method to set property with change notification"""
+        # Ensure the value is always a string for consistency
+        # Handle None specially, but preserve other falsy values like False, 0, etc.
+        str_value = str(value) if value is not None else ""
         current_value = getattr(self, attr_name)
-        if current_value != value:
-            setattr(self, attr_name, value)
+        if current_value != str_value:
+            setattr(self, attr_name, str_value)
             signal.emit()
 
     # Properties with simplified setters using helper method
     @Property(str, notify=entityIdChanged)
     def entityId(self):
-        return self._entity_id
+        return str(self._entity_id) if self._entity_id is not None else ""
     
     @entityId.setter
     def entityId(self, value):
@@ -65,7 +70,7 @@ class EntityData(QObject):
     
     @Property(str, notify=entityTitleChanged)
     def entityTitle(self):
-        return self._entity_title
+        return str(self._entity_title) if self._entity_title is not None else ""
     
     @entityTitle.setter
     def entityTitle(self, value):
@@ -73,7 +78,7 @@ class EntityData(QObject):
     
     @Property(str, notify=entityValueChanged)
     def entityValue(self):
-        return self._entity_value
+        return str(self._entity_value) if self._entity_value is not None else ""
     
     @entityValue.setter
     def entityValue(self, value):
@@ -81,7 +86,7 @@ class EntityData(QObject):
     
     @Property(str, notify=entityIconChanged)
     def entityIcon(self):
-        return self._entity_icon
+        return str(self._entity_icon) if self._entity_icon is not None else ""
     
     @entityIcon.setter
     def entityIcon(self, value):
@@ -89,7 +94,7 @@ class EntityData(QObject):
     
     @Property(str, notify=valueColorChanged)
     def valueColor(self):
-        return self._value_color
+        return str(self._value_color) if self._value_color is not None else ""
     
     @valueColor.setter
     def valueColor(self, value):
@@ -742,15 +747,44 @@ class EntityManager(QObject):
         # Refresh values now that entities are known
         self._update_entities()
 
+    def _get_entity_string_property(self, entity: EntityData, prop_name: str) -> str:
+        """
+        Safely get a string property value from an EntityData object.
+        This avoids accidentally getting the Property descriptor instead of the value.
+        """
+        try:
+            # Access the private attribute directly to avoid any Property descriptor issues
+            attr_map = {
+                'entityId': '_entity_id',
+                'entityTitle': '_entity_title',
+                'entityValue': '_entity_value',
+                'entityIcon': '_entity_icon',
+                'valueColor': '_value_color'
+            }
+            
+            private_attr = attr_map.get(prop_name)
+            if private_attr:
+                value = getattr(entity, private_attr, "")
+                return str(value) if value is not None else ""
+            else:
+                self.logger.warning(f"Unknown property name: {prop_name}")
+                return ""
+        except Exception as e:
+            self.logger.warning(f"Error getting {prop_name}: {e}")
+            return ""
+    
     def _slot_from_entity(self, group: EntityGroupData) -> Dict[str, Any]:
         cur = group._current_entity()
         if cur is None:
             return { 'type': 'homeassistant', 'props': { 'entityId': '', 'entityTitle': '', 'entityValue': '' } }
+        
+        # Use helper method to safely get string values without Property descriptor issues
         return {
             'type': 'homeassistant',
             'props': {
-                'entityTitle': cur.entityTitle,
-                'entityValue': cur.entityValue
+                'entityId': self._get_entity_string_property(cur, 'entityId'),
+                'entityTitle': self._get_entity_string_property(cur, 'entityTitle'),
+                'entityValue': self._get_entity_string_property(cur, 'entityValue')
             }
         }
 

@@ -661,21 +661,34 @@ class PlaylistManager(QObject):
     def _parse_hour(self, time_str: Optional[str], param_name: str, current_day: datetime) -> Optional[datetime]:
         """
         Parse a time string in HH:mm format and combine with current day.
+        Treats the input time as local time and converts to UTC.
         
         Args:
-            time_str: Time string to parse
+            time_str: Time string to parse (assumed to be local time)
             param_name: Parameter name for error reporting
             current_day: Current day to combine with time
             
         Returns:
-            Parsed datetime or None if time_str is None
+            Parsed datetime in UTC or None if time_str is None
         """
         if time_str is None:
             return None
         
         try:
             parsed_time = datetime.strptime(time_str, "%H:%M").time()
-            return datetime.combine(current_day.date(), parsed_time).replace(tzinfo=timezone.utc)
+            # Create datetime as local time first
+            local_dt = datetime.combine(current_day.date(), parsed_time)
+            
+            # Get the system's local timezone
+            local_tz = datetime.now().astimezone().tzinfo
+            
+            # Create timezone-aware datetime in local timezone
+            local_dt_tz = local_dt.replace(tzinfo=local_tz)
+            
+            # Convert to UTC
+            utc_dt = local_dt_tz.astimezone(timezone.utc)
+            
+            return utc_dt
         except ValueError as e:
             logger.error(f"Error parsing time '{time_str}' for {param_name}: {e}")
             return None

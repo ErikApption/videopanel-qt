@@ -345,17 +345,7 @@ class MediaEventHandler:
                     self.media_player.play()
 
 def main():
-    # Set up logging with local time
-    logging.basicConfig(
-        level=logging.INFO,
-        format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-    )
-    # Configure logging to use local time instead of UTC
-    logging.Formatter.converter = lambda *args: time.localtime()
-    logger = logging.getLogger(__name__)
 
-    loader = ConfigLoader()
-    layout_config = loader.load_layout_config()  # Validates automatically    
     
     # Parse command line arguments
     parser = argparse.ArgumentParser(description='Video Panel Qt Application')
@@ -372,7 +362,19 @@ def main():
     # Show debug mode status
     if args.debug:
         print("[DEBUG] Debug mode enabled - video file names will be displayed")
-    
+
+    # Set up logging with local time
+    logging.basicConfig(
+        level=logging.INFO if not args.debug else logging.DEBUG,
+        format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+    )
+    # Configure logging to use local time instead of UTC
+    logging.Formatter.converter = lambda *args: time.localtime()
+    logger = logging.getLogger(__name__)
+
+    loader = ConfigLoader()
+    layout_config = loader.load_layout_config()  # Validates automatically    
+
     app = QGuiApplication(sys.argv)
     
     # Create screen saver manager

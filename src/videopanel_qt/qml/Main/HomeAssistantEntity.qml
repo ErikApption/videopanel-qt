@@ -97,7 +97,7 @@ Rectangle {
             text: getIconText(entityIcon)
             color: titleColor
             font.pixelSize: Math.max(titleFontSize, valueFontSize)
-            font.family: "Segoe UI Emoji, Apple Color Emoji, Noto Color Emoji, sans-serif"
+            font.family: Theme.family //"Segoe UI Emoji, Apple Color Emoji, Noto Color Emoji, sans-serif"
             visible: entityIcon !== ""
             Layout.preferredWidth: visible ? implicitWidth : 0
             verticalAlignment: Text.AlignVCenter

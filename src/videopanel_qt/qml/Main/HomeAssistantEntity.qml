@@ -10,6 +10,7 @@ Rectangle {
     property string entityId: ""  // Home Assistant entity ID
     property string entityTitle: "..."
     property string entityValue: "..."
+    property string entityIcon: ""  // Home Assistant icon (e.g., "mdi:thermometer")
     property color backgroundColor: Theme.overlayBackground
     property color titleColor: Theme.textPrimary
     property color valueColor: Theme.valueDefault
@@ -53,56 +54,105 @@ Rectangle {
     
     // Initial values should be provided by Python via bound properties
     
-    // Layout for title and value
-    ColumnLayout {
+    // Helper function to get icon text representation
+    function getIconText(iconName) {
+        // Simple mapping of common Home Assistant icons to Unicode symbols
+        const iconMap = {
+            "mdi:thermometer": "🌡️",
+            "mdi:water-percent": "💧",
+            "mdi:lightbulb": "💡",
+            "mdi:lightbulb-on": "💡",
+            "mdi:lightbulb-off": "💡",
+            "mdi:motion-sensor": "👁️",
+            "mdi:door": "🚪",
+            "mdi:window-open": "🪟",
+            "mdi:window-closed": "🪟",
+            "mdi:garage": "🏠",
+            "mdi:car": "🚗",
+            "mdi:weather-sunny": "☀️",
+            "mdi:weather-cloudy": "☁️",
+            "mdi:weather-rainy": "🌧️",
+            "mdi:home": "🏠",
+            "mdi:power": "⚡",
+            "mdi:battery": "🔋",
+            "mdi:wifi": "📶",
+            "mdi:temperature": "🌡️",
+            "mdi:humidity": "💧",
+            "mdi:pressure": "📊",
+            "mdi:sun": "☀️",
+            "mdi:moon": "🌙"
+        };
+        return iconMap[iconName] || "●";
+    }
+
+    // Layout for icon, title and value
+    RowLayout {
         anchors.fill: parent
         anchors.margins: padding
         spacing: entityContainer.spacing
         
-        // Title text
+        // Icon
         Text {
-            id: titleText
-            text: entityTitle
+            id: iconText
+            text: getIconText(entityIcon)
             color: titleColor
-            font.pixelSize: titleFontSize
-            font.bold: titleBold
-            font.family: Theme.family
-            font.variableAxes: titleBold ? Theme.fontVariableAxesBold : Theme.fontVariableAxes
-            
-            Layout.fillWidth: true
-            horizontalAlignment: {
-                switch(titleAlignment) {
-                    case "center": return Text.AlignHCenter
-                    case "right": return Text.AlignRight
-                    default: return Text.AlignLeft
-                }
-            }
-            
-            wrapMode: Text.WordWrap
-            elide: Text.ElideRight
+            font.pixelSize: Math.max(titleFontSize, valueFontSize)
+            font.family: "Segoe UI Emoji, Apple Color Emoji, Noto Color Emoji, sans-serif"
+            visible: entityIcon !== ""
+            Layout.preferredWidth: visible ? implicitWidth : 0
+            verticalAlignment: Text.AlignVCenter
         }
         
-        // Value text
-        Text {
-            id: valueText
-            text: entityValue
-            color: valueColor
-            font.pixelSize: valueFontSize
-            font.bold: valueBold
-            font.family: Theme.family
-            font.variableAxes: valueBold ? Theme.fontVariableAxesBold : Theme.fontVariableAxes
-            
+        // Title and value column
+        ColumnLayout {
             Layout.fillWidth: true
-            horizontalAlignment: {
-                switch(valueAlignment) {
-                    case "center": return Text.AlignHCenter
-                    case "left": return Text.AlignLeft
-                    default: return Text.AlignRight
+            spacing: entityContainer.spacing
+            
+            // Title text
+            Text {
+                id: titleText
+                text: entityTitle
+                color: titleColor
+                font.pixelSize: titleFontSize
+                font.bold: titleBold
+                font.family: Theme.family
+                font.variableAxes: titleBold ? Theme.fontVariableAxesBold : Theme.fontVariableAxes
+                
+                Layout.fillWidth: true
+                horizontalAlignment: {
+                    switch(titleAlignment) {
+                        case "center": return Text.AlignHCenter
+                        case "right": return Text.AlignRight
+                        default: return Text.AlignLeft
+                    }
                 }
+                
+                wrapMode: Text.WordWrap
+                elide: Text.ElideRight
             }
             
-            wrapMode: Text.WordWrap
-            elide: Text.ElideRight
+            // Value text
+            Text {
+                id: valueText
+                text: entityValue
+                color: valueColor
+                font.pixelSize: valueFontSize
+                font.bold: valueBold
+                font.family: Theme.family
+                font.variableAxes: valueBold ? Theme.fontVariableAxesBold : Theme.fontVariableAxes
+                
+                Layout.fillWidth: true
+                horizontalAlignment: {
+                    switch(valueAlignment) {
+                        case "center": return Text.AlignHCenter
+                        case "left": return Text.AlignLeft
+                        default: return Text.AlignRight
+                    }
+                }
+                
+                wrapMode: Text.WordWrap
+                elide: Text.ElideRight
+            }
         }
     }
     

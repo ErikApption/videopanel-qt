@@ -33,15 +33,17 @@ class EntityData(QObject):
     entityIdChanged = Signal()
     entityTitleChanged = Signal()
     entityValueChanged = Signal()
+    entityIconChanged = Signal()
     valueColorChanged = Signal()
     backgroundColorChanged = Signal()
     
-    def __init__(self, entity_id="", entity_title="", entity_value="", 
+    def __init__(self, entity_id="", entity_title="", entity_value="", entity_icon="", 
                  parent=None):
         super().__init__(parent)
         self._entity_id = entity_id
         self._entity_title = entity_title
         self._entity_value = entity_value
+        self._entity_icon = entity_icon
     
     def _set_property(self, attr_name, value, signal):
         """Helper method to set property with change notification"""
@@ -74,6 +76,14 @@ class EntityData(QObject):
     @entityValue.setter
     def entityValue(self, value):
         self._set_property('_entity_value', value, self.entityValueChanged)
+    
+    @Property(str, notify=entityIconChanged)
+    def entityIcon(self):
+        return self._entity_icon
+    
+    @entityIcon.setter
+    def entityIcon(self, value):
+        self._set_property('_entity_icon', value, self.entityIconChanged)
 
 
 class EntityGroupData(QObject):
@@ -392,6 +402,11 @@ class EntityManager(QObject):
                 # Update title from friendly name if sensible
                 if friendly_name:
                     entity.entityTitle = str(friendly_name)
+
+                # Update icon from attributes
+                icon = attrs.get("icon", "")
+                if icon:
+                    entity.entityIcon = str(icon)
 
                 # Compose display value (supports attribute path like sun.sun.attribute.next_setting)
                 display_value: str

@@ -9,7 +9,13 @@ import logging
 # Note: Removed GStreamer backend setting to use default FFmpeg backend
 
 # Set additional Qt environment variables for multimedia
-#os.environ["QT_LOGGING_RULES"] = "*=false;qt.multimedia.ffmpeg.mediaformat*=true"  # Reduced logging
+# Suppress verbose Qt multimedia logging to reduce noise from invalid files
+os.environ["QT_LOGGING_RULES"] = (
+    "qt.multimedia.ffmpeg*=false;"
+    "qt.multimedia.decoder*=false;"
+    "qt.multimedia.mediaformat*=false;"
+    "default=true"
+)
 os.environ["QT_QPA_PLATFORM"] = os.environ.get("QT_QPA_PLATFORM", "wayland;xcb")  # Ensure proper platform
 
 from PySide6.QtGui import QGuiApplication
@@ -61,6 +67,8 @@ class MediaEventHandler:
         self.current_playlist_name = ""
         self.playlist_info = playlist_info
         self.logger = logging.getLogger(__name__)
+        self.load_timeout_timer = None
+        self.load_timeout_duration = 10000  # 10 seconds timeout for loading
     
     def set_playlist_manager(self, playlist_manager: PlaylistManager):
         """Set the playlist manager for this handler."""
@@ -90,18 +98,71 @@ class MediaEventHandler:
     def load_video_item(self, video_item: VideoItem):
         """Load a video item into the media player."""
         if self.media_player and video_item:
+            # Stop any existing timeout timer
+            if self.load_timeout_timer and self.load_timeout_timer.isActive():
+                self.load_timeout_timer.stop()
+            
             if video_item.is_file():
                 video_path = video_item.local_path or video_item.video_uri
+                
+                # Validate file exists and has a reasonable size
+                if not self._validate_video_file(video_path):
+                    self.logger.warning(f"Video file validation failed: {video_path}")
+                    self._handle_invalid_media()
+                    return
+                    
                 self.media_player.setSource(QUrl.fromLocalFile(video_path))
                 self.logger.info(f"Loading video: {video_item.get_title()} ({video_path})")
             else:
                 self.media_player.setSource(QUrl(video_item.video_uri))
                 self.logger.info(f"Loading video URL: {video_item.get_title()} ({video_item.video_uri})")
 
+            # Start timeout timer to handle problematic files
+            if self.load_timeout_timer:
+                self.load_timeout_timer.start(self.load_timeout_duration)
+
             # Update the current item title via PlaylistManager to keep usage consistent
             if self.playlist_manager:
                 title = self.playlist_manager.get_playlist_item_title(self.current_video_index)
                 self.playlist_info.setCurrentItemTitle(title)
+    
+    def _validate_video_file(self, video_path: str) -> bool:
+        """Validate a video file before attempting to load it."""
+        try:
+            from pathlib import Path
+            path = Path(video_path)
+            
+            # Check if file exists
+            if not path.exists():
+                self.logger.error(f"Video file does not exist: {video_path}")
+                return False
+            
+            # Check if file is readable
+            if not os.access(video_path, os.R_OK):
+                self.logger.error(f"Video file is not readable: {video_path}")
+                return False
+            
+            # Check file size (avoid 0-byte files)
+            file_size = path.stat().st_size
+            if file_size == 0:
+                self.logger.error(f"Video file is empty: {video_path}")
+                return False
+            
+            # Check for common video file extensions
+            valid_extensions = {'.mp4', '.avi', '.mkv', '.mov', '.wmv', '.flv', '.webm', '.m4v', '.3gp'}
+            if path.suffix.lower() not in valid_extensions:
+                self.logger.warning(f"Video file has uncommon extension: {video_path}")
+                # Don't return False here - let Qt try to handle it
+            
+            return True
+            
+        except Exception as e:
+            self.logger.error(f"Error validating video file {video_path}: {e}")
+            return False
+    
+    def is_video_file_valid(self, video_path: str) -> bool:
+        """Public method to check if a video file is valid - can be used by playlist manager"""
+        return self._validate_video_file(video_path)
     
     def next_video(self):
         """Move to the next video in the current playlist."""
@@ -129,24 +190,29 @@ class MediaEventHandler:
         if media_player:
             media_player.errorOccurred.connect(self.on_error_occurred)
             media_player.mediaStatusChanged.connect(self.on_media_status_changed)
+            
+            # Set up load timeout timer
+            self.load_timeout_timer = QTimer()
+            self.load_timeout_timer.setSingleShot(True)
+            self.load_timeout_timer.timeout.connect(self._on_load_timeout)
     
     def play_video(self):
         """Start video playback"""
         if self.media_player:
             self.media_player.play()
-            print("[Python] Playback started manually")
+            self.logger.info("[Python] Playback started manually")
     
     def pause_video(self):
         """Pause video playback"""
         if self.media_player:
             self.media_player.pause()
-            print("[Python] Playback paused manually")
+            self.logger.info("[Python] Playback paused manually")
     
     def stop_video(self):
         """Stop video playback"""
         if self.media_player:
             self.media_player.stop()
-            print("[Python] Playback stopped manually")
+            self.logger.info("[Python] Playback stopped manually")
     
     def load_video(self, video_path):
         """Load a new video file"""
@@ -157,17 +223,49 @@ class MediaEventHandler:
     
     def on_error_occurred(self, error, error_string):
         """Handle media player errors"""
-        print(f"[Python] Media error occurred: {error} - {error_string}")
+        error_msg = f"[Python] Media error occurred: {error} - {error_string}"
+        self.logger.error(error_msg)
         
-        # You can add more sophisticated error handling here
+        # Handle different error types with appropriate actions
         if error == QMediaPlayer.Error.ResourceError:
-            print("[Python] Resource error: Check if the media file exists and is accessible")
+            self.logger.error("[Python] Resource error: Media file missing or inaccessible")
+            self._handle_invalid_media()
         elif error == QMediaPlayer.Error.FormatError:
-            print("[Python] Format error: The media format is not supported")
+            self.logger.error("[Python] Format error: Media format not supported or file corrupted")
+            self._handle_invalid_media()
         elif error == QMediaPlayer.Error.NetworkError:
-            print("[Python] Network error: Problem with network connection")
+            self.logger.error("[Python] Network error: Problem with network connection")
+            self._handle_invalid_media()
         elif error == QMediaPlayer.Error.AccessDeniedError:
-            print("[Python] Access denied: Permission error accessing the media")
+            self.logger.error("[Python] Access denied: Permission error accessing the media")
+            self._handle_invalid_media()
+        else:
+            self.logger.error(f"[Python] Unknown error type: {error}")
+            self._handle_invalid_media()
+    
+    def _handle_invalid_media(self):
+        """Handle invalid media by moving to next video or showing placeholder"""
+        self.logger.info("[Python] Handling invalid media - attempting to skip to next video")
+        
+        # Stop the timeout timer if running
+        if self.load_timeout_timer and self.load_timeout_timer.isActive():
+            self.load_timeout_timer.stop()
+        
+        # If we have a playlist, try to move to the next video
+        if self.current_playlist_items and len(self.current_playlist_items) > 1:
+            self.logger.info("[Python] Skipping to next video in playlist")
+            self.next_video()
+        else:
+            # No other videos available, stop playback and show error state
+            self.logger.warning("[Python] No alternative videos available")
+            if self.media_player:
+                self.media_player.stop()
+                # Optionally set a placeholder or default video here
+    
+    def _on_load_timeout(self):
+        """Handle timeout when media takes too long to load"""
+        self.logger.warning("[Python] Media load timeout - file may be corrupted or too large")
+        self._handle_invalid_media()
     
     def on_media_status_changed(self, status):
         """Handle media status changes"""
@@ -183,26 +281,30 @@ class MediaEventHandler:
         }
         
         status_name = status_names.get(status, f"Unknown({status})")
-        print(f"[Python] Media status changed: {status_name}")
+        self.logger.debug(f"[Python] Media status changed: {status_name}")
         
         # You can add custom logic for different statuses
         if status == QMediaPlayer.MediaStatus.LoadedMedia:
-            print("[Python] Media loaded successfully and ready to play")
+            self.logger.info("[Python] Media loaded successfully and ready to play")
+            # Stop the timeout timer since media loaded successfully
+            if self.load_timeout_timer and self.load_timeout_timer.isActive():
+                self.load_timeout_timer.stop()
             # Automatically start playback when media is loaded
             if self.media_player:
-                print("[Python] Starting automatic playback...")
+                self.logger.info("[Python] Starting automatic playback...")
                 self.media_player.play()
         elif status == QMediaPlayer.MediaStatus.InvalidMedia:
-            print("[Python] Invalid media - check the file format and integrity")
+            self.logger.warning("[Python] Invalid media detected - file format unsupported or corrupted")
+            self._handle_invalid_media()
         elif status == QMediaPlayer.MediaStatus.EndOfMedia:
-            print("[Python] Playback finished - media reached the end")
+            self.logger.info("[Python] Playback finished - media reached the end")
             # Move to next video in playlist
             if self.current_playlist_items:
                 self.next_video()
             else:
                 # Optionally restart current video if no playlist
                 if self.media_player:
-                    print("[Python] Restarting playback from beginning...")
+                    self.logger.info("[Python] Restarting playback from beginning...")
                     self.media_player.setPosition(0)
                     self.media_player.play()
 

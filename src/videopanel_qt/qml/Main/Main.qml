@@ -99,7 +99,12 @@ Window {
             muted: true  // Mute all audio
         }
 
-        // Event handlers moved to Python
+        // Event handlers moved to Python for better error handling
+        // Python MediaEventHandler provides:
+        // - Enhanced error handling for invalid media files
+        // - Automatic skipping of problematic videos
+        // - Timeout protection to prevent hanging
+        // - Suppressed Qt multimedia logging noise
     }
 
     ColumnLayout {

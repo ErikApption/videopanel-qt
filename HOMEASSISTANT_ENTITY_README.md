@@ -18,12 +18,14 @@ The `HomeAssistantEntity` component provides a clean, customizable way to displa
 ## Component Properties
 
 ### Core Properties
+
 - `entityId: string` - Home Assistant entity ID for backend integration
 - `entityTitle: string` - Display title for the entity
 - `entityValue: string` - Current value of the entity
 - `entityUnit: string` - Unit of measurement (e.g., "°C", "%", "kWh")
 
 ### Visual Styling
+
 - `backgroundColor: color` - Background color (default: "#2E2E2E")
 - `titleColor: color` - Title text color (default: "#FFFFFF")
 - `valueColor: color` - Value text color (default: "#4A9EFF")
@@ -32,6 +34,7 @@ The `HomeAssistantEntity` component provides a clean, customizable way to displa
 - `cornerRadius: real` - Corner radius (default: 8)
 
 ### Typography
+
 - `titleFontSize: real` - Title font size (default: 14)
 - `valueFontSize: real` - Value font size (default: 18)
 - `titleBold: bool` - Bold title text (default: true)
@@ -40,12 +43,14 @@ The `HomeAssistantEntity` component provides a clean, customizable way to displa
 - `valueAlignment: string` - Value alignment: "left", "center", "right"
 
 ### Layout
+
 - `spacing: real` - Space between title and value (default: 5)
 - `padding: real` - Internal padding (default: 12)
 - `implicitWidth: real` - Preferred width (default: 200)
 - `implicitHeight: real` - Calculated based on content
 
 ### Behavior
+
 - `isClickable: bool` - Enable/disable click interactions (default: true)
 - `isToggleable: bool` - Enable automatic toggle behavior for switches/lights (default: false)
 
@@ -166,6 +171,7 @@ engine.rootContext().setContextProperty("homeAssistant", ha_connector)
 ## Entity Types and Styling
 
 ### Temperature Sensors
+
 ```qml
 HomeAssistantEntity {
     entityId: "sensor.temperature"
@@ -178,6 +184,7 @@ HomeAssistantEntity {
 ```
 
 ### Humidity Sensors
+
 ```qml
 HomeAssistantEntity {
     entityId: "sensor.humidity"
@@ -190,6 +197,7 @@ HomeAssistantEntity {
 ```
 
 ### Light Switches
+
 ```qml
 HomeAssistantEntity {
     entityId: "light.kitchen"
@@ -201,6 +209,7 @@ HomeAssistantEntity {
 ```
 
 ### Motion Sensors
+
 ```qml
 HomeAssistantEntity {
     entityId: "binary_sensor.motion"
@@ -211,9 +220,23 @@ HomeAssistantEntity {
 }
 ```
 
+### Opening Sensors (Doors/Windows)
+
+```qml
+HomeAssistantEntity {
+    entityId: "binary_sensor.front_door"
+    entityTitle: "Front Door"
+    entityValue: "Closed"  // or "Open"
+    isClickable: false
+    // With device_class: "opening", on/off states automatically display as Open/Closed
+    // Colors change automatically: Open=#FF9800 (orange), Closed=#4CAF50 (green)
+}
+```
+
 ## Layout Examples
 
 ### Horizontal Row
+
 ```qml
 RowLayout {
     spacing: 20
@@ -225,6 +248,7 @@ RowLayout {
 ```
 
 ### Grid Layout
+
 ```qml
 GridLayout {
     columns: 2
@@ -241,19 +265,25 @@ GridLayout {
 ## Methods
 
 ### updateEntity(title, value, unit)
+
 Manually update entity data:
+
 ```qml
 temperatureEntity.updateEntity("New Title", "25.0", "°C")
 ```
 
 ### setStyle(titleColor, valueColor, bgColor, borderColor)
+
 Apply custom styling:
+
 ```qml
 temperatureEntity.setStyle("#FFFFFF", "#FF5722", "#1A1A1A", "#FF5722")
 ```
 
 ### updateFromHA()
+
 Refresh data from Home Assistant backend:
+
 ```qml
 temperatureEntity.updateFromHA()
 ```
@@ -261,7 +291,9 @@ temperatureEntity.updateFromHA()
 ## Signals
 
 ### clicked()
+
 Emitted when the entity is clicked:
+
 ```qml
 HomeAssistantEntity {
     onClicked: {
@@ -273,6 +305,7 @@ HomeAssistantEntity {
 ## Real-time Updates
 
 The component automatically connects to the `homeAssistant.entityUpdated` signal when:
+
 1. A valid `entityId` is provided
 2. The `homeAssistant` object is available in the QML context
 
@@ -281,6 +314,7 @@ Updates include automatic color changes for different entity states and smooth t
 ## Example Application
 
 See `example_ha_integration.py` for a complete example showing:
+
 - Python backend setup
 - QML integration
 - Simulated Home Assistant data

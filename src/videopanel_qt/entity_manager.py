@@ -405,18 +405,26 @@ class EntityManager(QObject):
                             break
                     display_value = "" if value is None else str(value)
                 else:
-                    display_value = str(state)
-                    if unit and state not in ("on", "off", "unknown", "unavailable"):
-                        display_value = f"{state} {unit}"
+                    # Handle device class specific display values
+                    if device_class == "opening" and str(state).lower() in ("on", "off"):
+                        # For opening sensors (doors/windows), map on/off to open/closed
+                        display_value = "Open" if str(state).lower() == "on" else "Closed"
+                    else:
+                        display_value = str(state)
+                        if unit and state not in ("on", "off", "unknown", "unavailable"):
+                            display_value = f"{state} {unit}"
                 entity.entityValue = display_value
 
                 # Basic coloring heuristics
-                if (not attr_path) and (base_id.startswith("binary_sensor.") or base_id.startswith("switch.")) or (not attr_path and str(state).lower() in ("on", "off")):
-                    entity.valueColor = "#FFC107" if str(state).lower() == "on" else "#757575"
+                if device_class == "opening":
+                    # For opening sensors: open=orange, closed=green
+                    entity.valueColor = "#FF9800" if str(state).lower() == "on" else "#4CAF50"
                 elif device_class == "temperature":
                     entity.valueColor = "#4A9EFF"
                 elif device_class == "humidity":
                     entity.valueColor = "#4CAF50"
+                elif (not attr_path) and (base_id.startswith("binary_sensor.") or base_id.startswith("switch.")) or (not attr_path and str(state).lower() in ("on", "off")):
+                    entity.valueColor = "#FFC107" if str(state).lower() == "on" else "#757575"
 
         # Also refresh slot descriptors so QML getSlot().props sees new values
         self._rebuild_slots_emit()

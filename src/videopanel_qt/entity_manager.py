@@ -38,12 +38,14 @@ class EntityData(QObject):
     backgroundColorChanged = Signal()
     
     def __init__(self, entity_id="", entity_title="", entity_value="", entity_icon="", 
-                 parent=None):
+                 value_color="", background_color="", parent=None):
         super().__init__(parent)
         self._entity_id = entity_id
         self._entity_title = entity_title
         self._entity_value = entity_value
         self._entity_icon = entity_icon
+        self._value_color = value_color
+        self._background_color = background_color
     
     def _set_property(self, attr_name, value, signal):
         """Helper method to set property with change notification"""
@@ -84,6 +86,22 @@ class EntityData(QObject):
     @entityIcon.setter
     def entityIcon(self, value):
         self._set_property('_entity_icon', value, self.entityIconChanged)
+    
+    @Property(str, notify=valueColorChanged)
+    def valueColor(self):
+        return self._value_color
+    
+    @valueColor.setter
+    def valueColor(self, value):
+        self._set_property('_value_color', value, self.valueColorChanged)
+    
+    @Property(str, notify=backgroundColorChanged)
+    def backgroundColor(self):
+        return self._background_color
+    
+    @backgroundColor.setter
+    def backgroundColor(self, value):
+        self._set_property('_background_color', value, self.backgroundColorChanged)
 
 
 class EntityGroupData(QObject):
@@ -470,9 +488,72 @@ class EntityManager(QObject):
         # Update cache
         if isinstance(self._last_states, dict):
             self._last_states[base_id] = entry
+        else:
+            self._last_states = {base_id: entry}
         # Recompute for all EntityData that reference this base entity (with or without attributes)
-        affected_states: Dict[str, Any] = {base_id: entry}
-        QTimer.singleShot(0, lambda s=affected_states: self._apply_state_updates(s))
+        # Use the full cached states to avoid losing other entities' data
+        QTimer.singleShot(0, lambda: self._apply_state_updates_partial(base_id, entry))
+
+    def _apply_state_updates_partial(self, base_id: str, entry: Dict[str, Any]) -> None:
+        """Apply a single entity state update without clearing the full state cache."""
+        for group in self._entity_groups:
+            for entity in group._entity_list:
+                eid = entity.entityId
+                entity_base_id, attr_path = self._split_entity_and_attribute(eid)
+                # Only update entities that match this base ID
+                if entity_base_id != base_id:
+                    continue
+                    
+                state = entry.get("state")
+                attrs = entry.get("attributes", {}) or {}
+                unit = attrs.get("unit_of_measurement")
+                device_class = attrs.get("device_class")
+                friendly_name = attrs.get("friendly_name")
+
+                # Update title from friendly name if sensible
+                if friendly_name:
+                    entity.entityTitle = str(friendly_name)
+
+                # Update icon from attributes
+                icon = attrs.get("icon", "")
+                if icon:
+                    entity.entityIcon = str(icon)
+
+                # Compose display value (supports attribute path like sun.sun.attribute.next_setting)
+                display_value: str
+                if attr_path:
+                    value = attrs
+                    for key in attr_path:
+                        if isinstance(value, dict):
+                            value = value.get(key)
+                        else:
+                            value = None
+                            break
+                    display_value = "" if value is None else str(value)
+                else:
+                    # Handle device class specific display values
+                    if device_class == "opening" and str(state).lower() in ("on", "off"):
+                        # For opening sensors (doors/windows), map on/off to open/closed
+                        display_value = "Open" if str(state).lower() == "on" else "Closed"
+                    else:
+                        display_value = str(state)
+                        if unit and state not in ("on", "off", "unknown", "unavailable"):
+                            display_value = f"{state} {unit}"
+                entity.entityValue = display_value
+
+                # Basic coloring heuristics
+                if device_class == "opening":
+                    # For opening sensors: open=orange, closed=green
+                    entity.valueColor = "#FF9800" if str(state).lower() == "on" else "#4CAF50"
+                elif device_class == "temperature":
+                    entity.valueColor = "#4A9EFF"
+                elif device_class == "humidity":
+                    entity.valueColor = "#4CAF50"
+                elif (not attr_path) and (entity_base_id.startswith("binary_sensor.") or entity_base_id.startswith("switch.")) or (not attr_path and str(state).lower() in ("on", "off")):
+                    entity.valueColor = "#FFC107" if str(state).lower() == "on" else "#757575"
+
+        # Also refresh slot descriptors so QML getSlot().props sees new values
+        self._rebuild_slots_emit()
 
     def _do_fetch_and_schedule_apply(self) -> None:
         """Fetch current states once via REST and apply on the Qt thread."""

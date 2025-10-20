@@ -6,16 +6,20 @@ A Qt-based video panel application built with PySide6.
 
 - Python 3.12 or 3.13
 - Poetry (for dependency management)
+-
+- python3-dev python3-dbus libdbus-1-dev libdbus-glib-1-dev
 
 ## Installation
 
 1. **Clone the repository** (if not already done):
+
    ```bash
    git clone <repository-url>
    cd videopanel-qt
    ```
 
 2. **Install Poetry** (if not already installed):
+
    ```bash
    # On Windows (PowerShell)
    (Invoke-WebRequest -Uri https://install.python-poetry.org -UseBasicParsing).Content | python -
@@ -25,6 +29,7 @@ A Qt-based video panel application built with PySide6.
    ```
 
 3. **Install dependencies**:
+
    ```bash
    poetry install
    ```
@@ -54,7 +59,6 @@ sudo apt install gstreamer1.0-plugins-base gstreamer1.0-plugins-ugly gstreamer1.
 sudo apt install qt6-base-dev libqt6core6 libqt6gui6 libqt6widgets6
 ```
 
-
 ## Running the Application
 
 ### Using Poetry (Recommended)
@@ -66,11 +70,13 @@ poetry run python src/videopanel_qt/main.py
 ### Using Virtual Environment
 
 1. **Activate the virtual environment**:
+
    ```bash
    poetry shell
    ```
 
 2. **Run the application**:
+
    ```bash
    python src/videopanel_qt/main.py
    ```

@@ -24,6 +24,28 @@ from PySide6.QtCore import QObject, Signal, Slot, Property, QMetaObject, Qt
 logger = logging.getLogger(__name__)
 
 
+def format_datetime_local(dt: datetime) -> str:
+    """
+    Convert a UTC datetime to local time and format it for display.
+    
+    Args:
+        dt: Datetime object (assumed to be in UTC)
+        
+    Returns:
+        String representation of the datetime in local time
+    """
+    if dt is None:
+        return "None"
+    
+    # If the datetime is timezone-aware and in UTC, convert to local
+    if dt.tzinfo is not None:
+        local_dt = dt.astimezone()  # Convert to local timezone
+        return local_dt.strftime("%Y-%m-%d %H:%M:%S %Z")
+    else:
+        # If timezone-naive, assume it's already local time
+        return dt.strftime("%Y-%m-%d %H:%M:%S")
+
+
 @dataclass
 class VideoItem:
     """Represents a video item in the playlist."""
@@ -183,23 +205,181 @@ class PlaylistSchedule:
 
 
 class HomeAssistantService:
-    """Mock Home Assistant service for sunrise/sunset calculations."""
+    """Home Assistant service for sunrise/sunset calculations using HA API."""
+    
+    def __init__(self, ha_host: Optional[str] = None, ha_api_key: Optional[str] = None):
+        """
+        Initialize the Home Assistant service.
+        
+        Args:
+            ha_host: Home Assistant instance URL (e.g., "http://192.168.1.100:8123")
+            ha_api_key: Home Assistant long-lived access token
+        """
+        self.ha_host = ha_host
+        self.ha_api_key = ha_api_key
+        self._last_sun_data: Optional[Dict[str, Any]] = None
+        self._last_fetch_time: Optional[datetime] = None
+        
+    def _build_auth_headers(self) -> Dict[str, str]:
+        """Build authentication headers for Home Assistant API calls."""
+        return {
+            "Authorization": f"Bearer {self.ha_api_key}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        }
+    
+    def _fetch_sun_entity(self) -> Optional[Dict[str, Any]]:
+        """
+        Fetch sun.sun entity data from Home Assistant API.
+        
+        Returns:
+            Dictionary containing sun entity state and attributes, or None if failed
+        """
+        if not self.ha_host or not self.ha_api_key:
+            logger.warning("Home Assistant host or API key not configured, using fallback times")
+            return None
+            
+        try:
+            from urllib import request, error
+            
+            base = self.ha_host.rstrip('/')
+            url = f"{base}/api/states/sun.sun"
+            req = request.Request(url, headers=self._build_auth_headers(), method="GET")
+            
+            with request.urlopen(req, timeout=5) as resp:
+                if getattr(resp, 'status', 200) != 200:
+                    logger.warning(f"Home Assistant API returned HTTP {getattr(resp, 'status', 'unknown')} for sun.sun entity")
+                    return None
+                    
+                payload = resp.read()
+                data = json.loads(payload.decode("utf-8"))
+                
+                logger.debug(f"Successfully fetched sun.sun entity from Home Assistant")
+                return data
+                
+        except error.URLError as e:
+            logger.error(f"Failed to reach Home Assistant for sun data: {e}")
+        except Exception as e:
+            logger.error(f"Unexpected error fetching sun data from Home Assistant: {e}")
+            
+        return None
+    
+    def _parse_ha_datetime(self, dt_str: str) -> Optional[datetime]:
+        """
+        Parse Home Assistant datetime string to UTC datetime object.
+        
+        Args:
+            dt_str: ISO format datetime string from Home Assistant
+            
+        Returns:
+            Parsed datetime object in UTC, or None if parsing failed
+        """
+        try:
+            # Home Assistant typically returns ISO format with timezone info
+            # Try parsing with different possible formats
+            for fmt in [
+                "%Y-%m-%dT%H:%M:%S%z",  # With timezone offset
+                "%Y-%m-%dT%H:%M:%S.%f%z",  # With microseconds and timezone
+                "%Y-%m-%dT%H:%M:%SZ",  # UTC with Z suffix
+                "%Y-%m-%dT%H:%M:%S.%fZ",  # UTC with microseconds and Z suffix
+            ]:
+                try:
+                    dt = datetime.strptime(dt_str, fmt)
+                    # Convert to UTC if not already
+                    if dt.tzinfo is None:
+                        # Assume UTC if no timezone info
+                        dt = dt.replace(tzinfo=timezone.utc)
+                    else:
+                        dt = dt.astimezone(timezone.utc)
+                    return dt
+                except ValueError:
+                    continue
+                    
+            logger.error(f"Could not parse datetime string: {dt_str}")
+            return None
+            
+        except Exception as e:
+            logger.error(f"Error parsing datetime '{dt_str}': {e}")
+            return None
     
     def calculate_sunrise_and_sunset(self, date: datetime) -> Tuple[datetime, datetime]:
         """
-        Calculate sunrise and sunset times for a given date.
-        This is a simplified implementation - in real usage, you'd integrate with
-        Home Assistant API or use an astronomy library like astral.
+        Calculate sunrise and sunset times for a given date using Home Assistant API.
+        
+        Args:
+            date: Date to calculate sunrise/sunset for
+            
+        Returns:
+            Tuple of (sunrise, sunset) as UTC datetime objects
         """
-        # Mock times - in real implementation, use Home Assistant API or astral library
-        sunrise = datetime.combine(date.date(), datetime.min.time().replace(hour=6, minute=30))
-        sunset = datetime.combine(date.date(), datetime.min.time().replace(hour=18, minute=30))
+        # Check if we need to fetch fresh data (cache for 1 hour)
+        now = datetime.now(timezone.utc)
+        if (self._last_sun_data is None or 
+            self._last_fetch_time is None or 
+            (now - self._last_fetch_time).total_seconds() > 3600):
+            
+            self._last_sun_data = self._fetch_sun_entity()
+            self._last_fetch_time = now
         
-        # Add timezone info
-        sunrise = sunrise.replace(tzinfo=timezone.utc)
-        sunset = sunset.replace(tzinfo=timezone.utc)
+        # Try to use Home Assistant data
+        if self._last_sun_data and 'attributes' in self._last_sun_data:
+            attributes = self._last_sun_data['attributes']
+            
+            next_rising_str = attributes.get('next_rising')
+            next_setting_str = attributes.get('next_setting')
+            
+            if next_rising_str and next_setting_str:
+                sunrise = self._parse_ha_datetime(next_rising_str)
+                sunset = self._parse_ha_datetime(next_setting_str)
+                
+                if sunrise and sunset:
+                    # Adjust dates if needed - we want times for the requested date
+                    # If the HA times are for a different date, we may need to adjust
+                    target_date = date.date()
+                    
+                    # If sunrise is more than 12 hours away from our target date, try previous day's sunset/next day's sunrise
+                    if abs((sunrise.date() - target_date).days) > 0:
+                        # For now, just use the times as-is since HA provides next_rising/next_setting
+                        pass
+                    
+                    logger.debug(f"Using Home Assistant sunrise: {format_datetime_local(sunrise)}, sunset: {format_datetime_local(sunset)} for date: {date}")
+                    return sunrise, sunset
+                else:
+                    logger.warning("Failed to parse sunrise/sunset times from Home Assistant")
+            else:
+                logger.warning("Home Assistant sun.sun entity missing next_rising or next_setting attributes")
         
-        logger.debug(f"Calculated sunrise: {sunrise}, sunset: {sunset} for date: {date}")
+        # Fallback to mock times if Home Assistant is unavailable
+        logger.info("Falling back to mock sunrise/sunset times")
+        return self._get_fallback_times(date)
+    
+    def _get_fallback_times(self, date: datetime) -> Tuple[datetime, datetime]:
+        """
+        Get fallback sunrise/sunset times when Home Assistant is unavailable.
+        
+        Args:
+            date: Date to calculate times for
+            
+        Returns:
+            Tuple of (sunrise, sunset) as UTC datetime objects
+        """
+        # Create times as timezone-naive local times first
+        sunrise_local = datetime.combine(date.date(), datetime.min.time().replace(hour=6, minute=30))
+        sunset_local = datetime.combine(date.date(), datetime.min.time().replace(hour=18, minute=30))
+        
+        # Convert local times to UTC properly by treating them as local time and converting
+        # Get the system's local timezone
+        local_tz = datetime.now().astimezone().tzinfo
+        
+        # Create timezone-aware datetime objects in local timezone
+        sunrise_local_tz = sunrise_local.replace(tzinfo=local_tz)
+        sunset_local_tz = sunset_local.replace(tzinfo=local_tz)
+        
+        # Convert to UTC
+        sunrise = sunrise_local_tz.astimezone(timezone.utc)
+        sunset = sunset_local_tz.astimezone(timezone.utc)
+        
+        logger.debug(f"Using fallback sunrise: {format_datetime_local(sunrise)}, sunset: {format_datetime_local(sunset)} for date: {date}")
         return sunrise, sunset
 
 
@@ -522,7 +702,7 @@ class PlaylistManager(QObject):
         self._schedule_day(two_day_playlists, datetime.combine(d2, datetime.min.time()))
         
         for playlist in two_day_playlists:
-            logger.debug(f"Playlist {playlist.name} starts at {playlist.actual_start_time}")
+            logger.debug(f"Playlist {playlist.name} starts at {format_datetime_local(playlist.actual_start_time)}")
         
         return two_day_playlists
     
@@ -538,7 +718,7 @@ class PlaylistManager(QObject):
             return
         
         sunrise, sunset = self.home_assistant_service.calculate_sunrise_and_sunset(current_day)
-        logger.debug(f"{current_day.date()} - Sunrise is {sunrise} - Sunset is {sunset}")
+        logger.debug(f"{current_day.date()} - Sunrise is {format_datetime_local(sunrise)} - Sunset is {format_datetime_local(sunset)}")
         
         for sub_playlist in self.playlist_schedule.template:
             cloned_playlist = deepcopy(sub_playlist)
@@ -590,7 +770,7 @@ class PlaylistManager(QObject):
                 if cloned_playlist.actual_start_time < cloned_playlist.actual_max:
                     cloned_playlist.actual_start_time = cloned_playlist.actual_max
                 
-                logger.debug(f"Playlist {cloned_playlist.name} starts at {cloned_playlist.actual_start_time}")
+                logger.debug(f"Playlist {cloned_playlist.name} starts at {format_datetime_local(cloned_playlist.actual_start_time)}")
             
             elif sunrise_match:
                 cloned_playlist.actual_start_time = sunrise
@@ -626,7 +806,7 @@ class PlaylistManager(QObject):
                 if cloned_playlist.actual_start_time < cloned_playlist.actual_max:
                     cloned_playlist.actual_start_time = cloned_playlist.actual_max
                 
-                logger.debug(f"Playlist {cloned_playlist.name} starts at {cloned_playlist.actual_start_time}")
+                logger.debug(f"Playlist {cloned_playlist.name} starts at {format_datetime_local(cloned_playlist.actual_start_time)}")
             
             else:
                 # Regular time format (HH:mm)
@@ -637,7 +817,7 @@ class PlaylistManager(QObject):
                 if cloned_playlist.actual_start_time is None:
                     raise ValueError("Start time is missing")
                 
-                logger.debug(f"Playlist {cloned_playlist.name} starts at {cloned_playlist.actual_start_time}")
+                logger.debug(f"Playlist {cloned_playlist.name} starts at {format_datetime_local(cloned_playlist.actual_start_time)}")
             
             two_day_playlists.append(cloned_playlist)
     

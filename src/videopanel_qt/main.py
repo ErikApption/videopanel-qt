@@ -4,6 +4,9 @@ import argparse
 import signal
 import asyncio
 import logging
+import time
+import yaml
+from pathlib import Path
 
 # Set Qt plugin paths BEFORE importing Qt modules
 # Note: Removed GStreamer backend setting to use default FFmpeg backend
@@ -342,11 +345,13 @@ class MediaEventHandler:
                     self.media_player.play()
 
 def main():
-    # Set up logging
+    # Set up logging with local time
     logging.basicConfig(
         level=logging.INFO,
         format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
     )
+    # Configure logging to use local time instead of UTC
+    logging.Formatter.converter = lambda *args: time.localtime()
     logger = logging.getLogger(__name__)
 
     loader = ConfigLoader()
@@ -395,11 +400,27 @@ def main():
     # Create media event handler
     media_handler = MediaEventHandler(playlist_info, args.debug)
     
+    # Load Home Assistant configuration for sunrise/sunset
+    ha_host = None
+    ha_api_key = None
+    try:
+        config_path = Path("homeassistant.yaml")
+        if config_path.exists():
+            with config_path.open("r", encoding="utf-8") as f:
+                ha_connection = yaml.safe_load(f)
+                ha_host = ha_connection["HomeAssistant"]["Instance"]
+                ha_api_key = ha_connection["HomeAssistant"]["ApiKey"]
+                logger.info(f"Loaded Home Assistant configuration for sunrise/sunset from {ha_host}")
+        else:
+            logger.warning("homeassistant.yaml not found, using fallback sunrise/sunset times")
+    except Exception as e:
+        logger.warning(f"Failed to load Home Assistant configuration: {e}, using fallback sunrise/sunset times")
+
     # Initialize PlaylistManager
     playlist_config = {
         "Playlist": args.playlist or "playlist.yaml"
     }
-    home_assistant_service = HomeAssistantService()
+    home_assistant_service = HomeAssistantService(ha_host=ha_host, ha_api_key=ha_api_key)
     playlist_manager = PlaylistManager(
         configuration=playlist_config,
         home_assistant_service=home_assistant_service,

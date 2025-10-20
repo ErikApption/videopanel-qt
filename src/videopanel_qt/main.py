@@ -28,13 +28,15 @@ from src.videopanel_qt.entity_manager import EntityManager, register_entity_type
 
 
 class ScreenSaverManager(QObject):
-    """Manages screen saver prevention when in fullscreen mode"""
+    """Manages power management and screen saver prevention using D-Bus"""
     
     def __init__(self, app: QGuiApplication):
         super().__init__()
         self.app = app
         self.screen_saver_disabled = False
         self.logger = logging.getLogger(__name__)
+        self.inhibit_cookies = {}  # Store inhibition cookies for cleanup
+        self.dbus_available = self._check_dbus_availability()
     
     @Signal
     def screenSaverStateChanged(self):
@@ -77,13 +79,169 @@ class ScreenSaverManager(QObject):
             except Exception as e:
                 self.logger.warning(f"Failed to re-enable screen saver: {e}")
     
+    def _check_dbus_availability(self):
+        """Check if D-Bus is available and usable"""
+        try:
+            import dbus
+            bus = dbus.SessionBus()
+            return True
+        except Exception as e:
+            self.logger.warning(f"D-Bus not available: {e}")
+            return False
+    
     def _try_linux_screen_saver_inhibit(self, inhibit: bool):
-        """Try to inhibit screen saver on Linux using common methods"""
+        """Try to inhibit power management and screen saver using D-Bus and fallback methods"""
+        if inhibit:
+            self._inhibit_power_management()
+        else:
+            self._uninhibit_power_management()
+    
+    def _inhibit_power_management(self):
+        """Inhibit power management using various D-Bus services"""
+        success = False
+        
+        # Try D-Bus methods first (most reliable)
+        if self.dbus_available:
+            success = (
+                self._try_freedesktop_screensaver_inhibit() or
+                self._try_freedesktop_power_management_inhibit() or
+                self._try_gnome_session_manager_inhibit() or
+                self._try_kde_solid_power_management_inhibit() or
+                self._try_systemd_logind_inhibit()
+            )
+        
+        # Fallback to legacy methods if D-Bus failed
+        if not success:
+            self.logger.info("D-Bus methods failed, falling back to legacy methods")
+            self._try_legacy_methods(True)
+            self._start_activity_simulation()
+    
+    def _uninhibit_power_management(self):
+        """Remove all power management inhibitions"""
+        # Clean up D-Bus inhibitions
+        if self.dbus_available:
+            self._cleanup_all_inhibitions()
+        
+        # Clean up legacy methods
+        self._try_legacy_methods(False)
+        self._stop_activity_simulation()
+    
+    def _try_freedesktop_screensaver_inhibit(self):
+        """Try to inhibit using org.freedesktop.ScreenSaver"""
+        try:
+            import dbus
+            bus = dbus.SessionBus()
+            screensaver = bus.get_object('org.freedesktop.ScreenSaver', '/org/freedesktop/ScreenSaver')
+            screensaver_iface = dbus.Interface(screensaver, 'org.freedesktop.ScreenSaver')
+            
+            cookie = screensaver_iface.Inhibit("VideoPanel Qt", "Playing video content")
+            self.inhibit_cookies['freedesktop_screensaver'] = (screensaver_iface, cookie)
+            self.logger.debug("Successfully inhibited using org.freedesktop.ScreenSaver")
+            return True
+        except Exception as e:
+            self.logger.debug(f"org.freedesktop.ScreenSaver inhibition failed: {e}")
+            return False
+    
+    def _try_freedesktop_power_management_inhibit(self):
+        """Try to inhibit using org.freedesktop.PowerManagement"""
+        try:
+            import dbus
+            bus = dbus.SessionBus()
+            pm = bus.get_object('org.freedesktop.PowerManagement', '/org/freedesktop/PowerManagement/Inhibit')
+            pm_iface = dbus.Interface(pm, 'org.freedesktop.PowerManagement.Inhibit')
+            
+            cookie = pm_iface.Inhibit("VideoPanel Qt", "Playing video content")
+            self.inhibit_cookies['freedesktop_pm'] = (pm_iface, cookie)
+            self.logger.debug("Successfully inhibited using org.freedesktop.PowerManagement")
+            return True
+        except Exception as e:
+            self.logger.debug(f"org.freedesktop.PowerManagement inhibition failed: {e}")
+            return False
+    
+    def _try_gnome_session_manager_inhibit(self):
+        """Try to inhibit using GNOME Session Manager"""
+        try:
+            import dbus
+            bus = dbus.SessionBus()
+            session_manager = bus.get_object('org.gnome.SessionManager', '/org/gnome/SessionManager')
+            session_iface = dbus.Interface(session_manager, 'org.gnome.SessionManager')
+            
+            # GNOME SessionManager inhibit flags:
+            # 1: logout, 2: user switching, 4: suspend, 8: idle (screensaver)
+            flags = 8 | 4  # Inhibit idle and suspend
+            cookie = session_iface.Inhibit("VideoPanel Qt", dbus.UInt32(0), "Playing video content", dbus.UInt32(flags))
+            self.inhibit_cookies['gnome_session'] = (session_iface, cookie)
+            self.logger.debug("Successfully inhibited using GNOME SessionManager")
+            return True
+        except Exception as e:
+            self.logger.debug(f"GNOME SessionManager inhibition failed: {e}")
+            return False
+    
+    def _try_kde_solid_power_management_inhibit(self):
+        """Try to inhibit using KDE Solid Power Management"""
+        try:
+            import dbus
+            bus = dbus.SessionBus()
+            solid_pm = bus.get_object('org.kde.Solid.PowerManagement', '/org/kde/Solid/PowerManagement/PolicyAgent')
+            solid_iface = dbus.Interface(solid_pm, 'org.kde.Solid.PowerManagement.PolicyAgent')
+            
+            cookie = solid_iface.AddInhibition(dbus.UInt32(1 | 2), "VideoPanel Qt", "Playing video content")
+            self.inhibit_cookies['kde_solid'] = (solid_iface, cookie)
+            self.logger.debug("Successfully inhibited using KDE Solid PowerManagement")
+            return True
+        except Exception as e:
+            self.logger.debug(f"KDE Solid PowerManagement inhibition failed: {e}")
+            return False
+    
+    def _try_systemd_logind_inhibit(self):
+        """Try to inhibit using systemd-logind"""
+        try:
+            import dbus
+            bus = dbus.SystemBus()
+            logind = bus.get_object('org.freedesktop.login1', '/org/freedesktop/login1')
+            logind_iface = dbus.Interface(logind, 'org.freedesktop.login1.Manager')
+            
+            # Inhibit idle and sleep
+            fd = logind_iface.Inhibit("idle:sleep", "VideoPanel Qt", "Playing video content", "block")
+            self.inhibit_cookies['systemd_logind'] = fd
+            self.logger.debug("Successfully inhibited using systemd-logind")
+            return True
+        except Exception as e:
+            self.logger.debug(f"systemd-logind inhibition failed: {e}")
+            return False
+    
+    def _cleanup_all_inhibitions(self):
+        """Clean up all active D-Bus inhibitions"""
+        for service_name, inhibition_data in list(self.inhibit_cookies.items()):
+            try:
+                if service_name == 'systemd_logind':
+                    # File descriptor - just close it
+                    inhibition_data.close()
+                else:
+                    # D-Bus interface and cookie
+                    interface, cookie = inhibition_data
+                    if hasattr(interface, 'Uninhibit'):
+                        interface.Uninhibit(cookie)
+                    elif hasattr(interface, 'ReleaseInhibition'):
+                        interface.ReleaseInhibition(cookie)
+                    elif hasattr(interface, 'RemoveInhibition'):
+                        interface.RemoveInhibition(cookie)
+                
+                self.logger.debug(f"Successfully cleaned up {service_name} inhibition")
+                
+            except Exception as e:
+                self.logger.debug(f"Failed to clean up {service_name} inhibition: {e}")
+            
+            finally:
+                del self.inhibit_cookies[service_name]
+    
+    def _try_legacy_methods(self, inhibit: bool):
+        """Fallback to legacy command-line methods"""
         try:
             import subprocess
             
             if inhibit:
-                self.logger.debug("Attempting to disable screen saver...")
+                self.logger.debug("Attempting legacy screen saver inhibition...")
                 
                 # Method 1: xset (X11) - disable screen saver and DPMS
                 try:
@@ -106,24 +264,9 @@ class ScreenSaverManager(QObject):
                         self.logger.debug(f"gsettings failed: {result.stderr}")
                 except (subprocess.SubprocessError, FileNotFoundError) as e:
                     self.logger.debug(f"gsettings not available: {e}")
-                
-                # Method 3: Check if systemd-inhibit is available (but don't use it for now due to complexity)
-                try:
-                    result = subprocess.run(['which', 'systemd-inhibit'], 
-                                          check=False, capture_output=True, text=True)
-                    if result.returncode == 0:
-                        self.logger.debug("systemd-inhibit is available but not used in this implementation")
-                except (subprocess.SubprocessError, FileNotFoundError) as e:
-                    self.logger.debug(f"systemd-inhibit not available: {e}")
-                
-                # Method 4: caffeine-like approach - simulate user activity
-                self._start_activity_simulation()
                     
             else:
-                self.logger.debug("Attempting to restore screen saver...")
-                
-                # Stop activity simulation first
-                self._stop_activity_simulation()
+                self.logger.debug("Attempting to restore legacy screen saver settings...")
                 
                 # Restore screen saver settings
                 try:
@@ -147,7 +290,7 @@ class ScreenSaverManager(QObject):
                     self.logger.debug(f"gsettings restore not available: {e}")
                     
         except Exception as e:
-            self.logger.debug(f"Linux screen saver inhibition failed: {e}")
+            self.logger.debug(f"Legacy screen saver methods failed: {e}")
     
     def _start_activity_simulation(self):
         """Start simulating user activity to prevent screen saver"""
@@ -212,6 +355,12 @@ class ScreenSaverManager(QObject):
             
         except Exception as e:
             self.logger.debug(f"Activity simulation failed: {e}")
+    
+    def cleanup(self):
+        """Clean up all inhibitions when the application exits"""
+        if self.screen_saver_disabled:
+            self.logger.info("Cleaning up power management inhibitions on exit")
+            self.prevent_screen_saver(False)
 
 
 class PlaylistInfo(QObject):
@@ -681,8 +830,8 @@ def main():
     # Connect window closing signal to quit application
     def on_window_closing():
         print("[Python] Window closing, cleaning up...")
-        # Re-enable screen saver when closing
-        screen_saver_manager.prevent_screen_saver(False)
+        # Clean up screen saver inhibitions
+        screen_saver_manager.cleanup()
         if media_player:
             media_player.stop()
         # Clean up playlist manager
@@ -737,14 +886,23 @@ def main():
     else:
         print("[Python] Warning: MediaPlayer not found!")
     
+    # Set up signal handlers for graceful shutdown
+    def signal_handler(signum, frame):
+        print(f"[Python] Received signal {signum}, shutting down gracefully...")
+        screen_saver_manager.cleanup()
+        app.quit()
+    
+    signal.signal(signal.SIGINT, signal_handler)  # Ctrl+C
+    signal.signal(signal.SIGTERM, signal_handler)  # Termination signal
+    
     # Run the application
     try:
         exit_code = app.exec()
     finally:
         # Cleanup
         print("[Python] Application shutting down, performing cleanup...")
-        # Re-enable screen saver on shutdown
-        screen_saver_manager.prevent_screen_saver(False)
+        # Clean up screen saver inhibitions
+        screen_saver_manager.cleanup()
         if media_player:
             media_player.stop()
         print("[Python] Media player stopped.")

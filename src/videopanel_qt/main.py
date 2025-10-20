@@ -246,13 +246,14 @@ class PlaylistInfo(QObject):
 class MediaEventHandler:
     """Handles media player events from QML"""
     
-    def __init__(self, playlist_info: PlaylistInfo):
+    def __init__(self, playlist_info: PlaylistInfo, debug_mode: bool = False):
         self.media_player = None
         self.playlist_manager = None
         self.current_playlist_items = []
         self.current_video_index = 0
         self.current_playlist_name = ""
         self.playlist_info = playlist_info
+        self.debug_mode = debug_mode
         self.logger = logging.getLogger(__name__)
         self.load_timeout_timer = None
         self.load_timeout_duration = 10000  # 10 seconds timeout for loading
@@ -272,7 +273,13 @@ class MediaEventHandler:
         # Update the QML-exposed playlist info
         self.playlist_info.setPlaylistName(playlist_name)
         
-        self.logger.info(f"New playlist '{playlist_name}' activated with {len(items)} items")
+        log_msg = f"New playlist '{playlist_name}' activated with {len(items)} items"
+        self.logger.info(log_msg)
+        
+        if self.debug_mode:
+            print(f"[DEBUG] {log_msg}")
+            for i, item in enumerate(items):
+                print(f"[DEBUG]   {i+1}. {item.get_title()}")
         
         # Load the first video if available
         if items and self.media_player:
@@ -299,10 +306,28 @@ class MediaEventHandler:
                     return
                     
                 self.media_player.setSource(QUrl.fromLocalFile(video_path))
-                self.logger.info(f"Loading video: {video_item.get_title()} ({video_path})")
+                log_msg = f"Loading video: {video_item.get_title()} ({video_path})"
+                self.logger.info(log_msg)
+                
+                # Print debug information if debug mode is enabled
+                if self.debug_mode:
+                    print(f"[DEBUG] {log_msg}")
+                    print(f"[DEBUG] Video file path: {video_path}")
+                    print(f"[DEBUG] Video title: {video_item.get_title()}")
+                    print(f"[DEBUG] Playlist: {self.current_playlist_name}")
+                    print(f"[DEBUG] Video index: {self.current_video_index + 1}/{len(self.current_playlist_items)}")
             else:
                 self.media_player.setSource(QUrl(video_item.video_uri))
-                self.logger.info(f"Loading video URL: {video_item.get_title()} ({video_item.video_uri})")
+                log_msg = f"Loading video URL: {video_item.get_title()} ({video_item.video_uri})"
+                self.logger.info(log_msg)
+                
+                # Print debug information if debug mode is enabled
+                if self.debug_mode:
+                    print(f"[DEBUG] {log_msg}")
+                    print(f"[DEBUG] Video URL: {video_item.video_uri}")
+                    print(f"[DEBUG] Video title: {video_item.get_title()}")
+                    print(f"[DEBUG] Playlist: {self.current_playlist_name}")
+                    print(f"[DEBUG] Video index: {self.current_video_index + 1}/{len(self.current_playlist_items)}")
 
             # Start timeout timer to handle problematic files
             if self.load_timeout_timer:
@@ -356,6 +381,10 @@ class MediaEventHandler:
         if self.current_playlist_items:
             self.current_video_index = (self.current_video_index + 1) % len(self.current_playlist_items)
             next_item = self.current_playlist_items[self.current_video_index]
+            
+            if self.debug_mode:
+                print(f"[DEBUG] Switching to next video: {next_item.get_title()}")
+            
             self.load_video_item(next_item)
             if self.playlist_manager:
                 title = self.playlist_manager.get_playlist_item_title(self.current_video_index)
@@ -366,6 +395,10 @@ class MediaEventHandler:
         if self.current_playlist_items:
             self.current_video_index = (self.current_video_index - 1) % len(self.current_playlist_items)
             prev_item = self.current_playlist_items[self.current_video_index]
+            
+            if self.debug_mode:
+                print(f"[DEBUG] Switching to previous video: {prev_item.get_title()}")
+            
             self.load_video_item(prev_item)
             if self.playlist_manager:
                 title = self.playlist_manager.get_playlist_item_title(self.current_video_index)
@@ -514,7 +547,13 @@ def main():
                         help='Path to the video file to play')
     parser.add_argument('--playlist', '-p', type=str, metavar='PATH',
                         help='Path to the playlist YAML file')
+    parser.add_argument('--debug', '-d', action='store_true',
+                        help='Enable debug mode to display video file names')
     args = parser.parse_args()
+    
+    # Show debug mode status
+    if args.debug:
+        print("[DEBUG] Debug mode enabled - video file names will be displayed")
     
     app = QGuiApplication(sys.argv)
     
@@ -541,7 +580,7 @@ def main():
     entity_manager = EntityManager()
 
     # Create media event handler
-    media_handler = MediaEventHandler(playlist_info)
+    media_handler = MediaEventHandler(playlist_info, args.debug)
     
     # Initialize PlaylistManager
     playlist_config = {
@@ -610,6 +649,9 @@ def main():
     
     # Make video path available to QML
     engine.rootContext().setContextProperty("videoFilePath", QUrl.fromLocalFile(video_path).toString() if video_path else "")
+    
+    # Make debug flag available to QML
+    engine.rootContext().setContextProperty("debugMode", args.debug)
     
     # Make playlist info available to QML
     engine.rootContext().setContextProperty("playlistInfo", playlist_info)

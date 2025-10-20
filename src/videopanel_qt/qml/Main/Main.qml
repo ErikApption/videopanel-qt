@@ -64,6 +64,10 @@ Window {
         if (typeof videoFilePath !== "undefined" && videoFilePath !== "") {
             currentVideo = videoFilePath;
         }
+        // Set debug mode from Python if available
+        if (typeof debugMode !== "undefined" && debugMode) {
+            mainWindow.debug = true;
+        }
         updateThemeScale();
         // Ensure the window can receive key events
         mainWindow.requestActivate();
@@ -391,6 +395,45 @@ Window {
                     exitHint.visible = true
                     exitHint.opacity = 0.7
                     exitHintTimer.restart()
+                }
+            }
+        }
+        
+        // Debug: Video name overlay
+        Rectangle {
+            id: videoNameOverlay
+            visible: mainWindow.debug
+            color: globalFontConfig.overlayBackground
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.margins: 10
+            width: videoNameText.width + 20
+            height: videoNameText.height + 20
+            radius: 5
+            
+            Text {
+                id: videoNameText
+                anchors.centerIn: parent
+                color: globalFontConfig.textPrimary
+                font.family: globalFontConfig.family
+                font.pixelSize: globalFontConfig.uiSize
+                font.bold: true
+                text: {
+                    var info = "Video: ";
+                    if (typeof playlistInfo !== "undefined" && playlistInfo.currentItemTitle !== "") {
+                        info += playlistInfo.currentItemTitle;
+                    } else {
+                        // Extract filename from URL
+                        var source = mediaPlayer.source.toString();
+                        var filename = source.substring(source.lastIndexOf('/') + 1);
+                        info += filename;
+                    }
+                    
+                    if (typeof playlistInfo !== "undefined" && playlistInfo.playlistName !== "") {
+                        info += "\nPlaylist: " + playlistInfo.playlistName;
+                    }
+                    
+                    return info;
                 }
             }
         }

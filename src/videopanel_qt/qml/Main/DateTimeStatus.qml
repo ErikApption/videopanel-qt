@@ -7,7 +7,7 @@ ColumnLayout {
     id: root
 
     // Configuration properties
-    property bool use24HourFormat: true
+    property bool use24HourFormat: false
     property bool showSeconds: true
     property bool showDayOfWeek: true
     // Horizontal text alignment: "left" | "center" | "right"

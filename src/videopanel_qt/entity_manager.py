@@ -453,19 +453,49 @@ class EntityManager(QObject):
                             display_value = f"{state} {unit}"
                 entity.entityValue = display_value
 
-                # Basic coloring heuristics
-                if device_class == "opening":
-                    # For opening sensors: open=orange, closed=green
-                    entity.valueColor = "#FF9800" if str(state).lower() == "on" else "#4CAF50"
-                elif device_class == "temperature":
-                    entity.valueColor = "#4A9EFF"
-                elif device_class == "humidity":
-                    entity.valueColor = "#4CAF50"
-                elif (not attr_path) and (base_id.startswith("binary_sensor.") or base_id.startswith("switch.")) or (not attr_path and str(state).lower() in ("on", "off")):
-                    entity.valueColor = "#FFC107" if str(state).lower() == "on" else "#757575"
+                # Apply centralized color logic
+                entity.valueColor = self._determine_value_color(
+                    device_class, state, base_id, attr_path is not None
+                )
 
         # Also refresh slot descriptors so QML getSlot().props sees new values
         self._rebuild_slots_emit()
+
+    @staticmethod
+    def _determine_value_color(device_class: Optional[str], state: Any, entity_id: str, has_attr_path: bool) -> str:
+        """
+        Centralized logic for determining entity value color based on device class and state.
+        
+        Args:
+            device_class: The device_class attribute from Home Assistant
+            state: The entity state value
+            entity_id: The full entity ID (e.g., 'binary_sensor.door')
+            has_attr_path: Whether this entity reference includes an attribute path
+            
+        Returns:
+            Hex color string for the value display
+        """
+        state_str = str(state).lower()
+        
+        # Device class specific colors
+        if device_class == "opening":
+            # For opening sensors: open=orange, closed=green
+            return "#FF9800" if state_str == "on" else "#4CAF50"
+        elif device_class == "temperature":
+            return "#4A9EFF"  # Blue for temperature
+        elif device_class == "humidity":
+            return "#4CAF50"  # Green for humidity
+        
+        # Binary sensor / switch generic on/off coloring (only if no attribute path)
+        if not has_attr_path:
+            if entity_id.startswith("binary_sensor.") or entity_id.startswith("switch."):
+                return "#FFC107" if state_str == "on" else "#757575"
+            # Generic on/off state coloring
+            if state_str in ("on", "off"):
+                return "#FFC107" if state_str == "on" else "#757575"
+        
+        # Default: no color override (will use Theme default)
+        return "#cde4ff"
 
     def _split_entity_and_attribute(self, eid: str) -> tuple[str, Optional[list[str]]]:
         """Split an entity reference into base entity id and optional attribute path.
@@ -546,16 +576,10 @@ class EntityManager(QObject):
                             display_value = f"{state} {unit}"
                 entity.entityValue = display_value
 
-                # Basic coloring heuristics
-                if device_class == "opening":
-                    # For opening sensors: open=orange, closed=green
-                    entity.valueColor = "#FF9800" if str(state).lower() == "on" else "#4CAF50"
-                elif device_class == "temperature":
-                    entity.valueColor = "#4A9EFF"
-                elif device_class == "humidity":
-                    entity.valueColor = "#4CAF50"
-                elif (not attr_path) and (entity_base_id.startswith("binary_sensor.") or entity_base_id.startswith("switch.")) or (not attr_path and str(state).lower() in ("on", "off")):
-                    entity.valueColor = "#FFC107" if str(state).lower() == "on" else "#757575"
+                # Apply centralized color logic
+                entity.valueColor = self._determine_value_color(
+                    device_class, state, entity_base_id, attr_path is not None
+                )
 
         # Also refresh slot descriptors so QML getSlot().props sees new values
         self._rebuild_slots_emit()

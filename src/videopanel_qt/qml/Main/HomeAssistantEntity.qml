@@ -135,7 +135,7 @@ Rectangle {
             Text {
                 id: valueText
                 text: entityValue
-                color: valueColor
+                color: valueColor == "" ? Theme.valueDefault : valueColor
                 font.pixelSize: valueFontSize
                 font.bold: valueBold
                 font.family: Theme.family

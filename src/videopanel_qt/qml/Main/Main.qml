@@ -75,6 +75,15 @@ Window {
             // Ensure we can receive key events in fullscreen
             mainWindow.requestActivate();
             console.log("Entered fullscreen mode - click or press any key to exit");
+            // Prevent screen saver in fullscreen mode
+            if (typeof screenSaverManager !== "undefined") {
+                screenSaverManager.setScreenSaverPrevention(true);
+            }
+        } else {
+            // Re-enable screen saver when exiting fullscreen
+            if (typeof screenSaverManager !== "undefined") {
+                screenSaverManager.setScreenSaverPrevention(false);
+            }
         }
     }
 

@@ -21,10 +21,197 @@ os.environ["QT_QPA_PLATFORM"] = os.environ.get("QT_QPA_PLATFORM", "wayland;xcb")
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtMultimedia import QMediaPlayer
-from PySide6.QtCore import QTimer, QUrl, QObject, Signal, QCoreApplication, QSocketNotifier, Property
+from PySide6.QtCore import QTimer, QUrl, QObject, Signal, QCoreApplication, QSocketNotifier, Property, Slot
 from src.videopanel_qt.config_models_pydantic import ConfigLoader
 from src.videopanel_qt.playlist_manager import PlaylistManager, VideoItem, HomeAssistantService
 from src.videopanel_qt.entity_manager import EntityManager, register_entity_types
+
+
+class ScreenSaverManager(QObject):
+    """Manages screen saver prevention when in fullscreen mode"""
+    
+    def __init__(self, app: QGuiApplication):
+        super().__init__()
+        self.app = app
+        self.screen_saver_disabled = False
+        self.logger = logging.getLogger(__name__)
+    
+    @Signal
+    def screenSaverStateChanged(self):
+        """Signal emitted when screen saver state changes"""
+        pass
+    
+    @Property(bool, notify=screenSaverStateChanged)
+    def isScreenSaverDisabled(self):
+        """Property to check if screen saver is currently disabled"""
+        return self.screen_saver_disabled
+    
+    @Slot(bool)
+    def setScreenSaverPrevention(self, prevent: bool):
+        """QML-callable method to control screen saver prevention"""
+        self.prevent_screen_saver(prevent)
+        
+    def prevent_screen_saver(self, prevent: bool):
+        """Enable or disable screen saver prevention"""
+        if prevent and not self.screen_saver_disabled:
+            # Disable screen saver
+            try:
+                # For Linux systems, use system-level inhibition
+                self._try_linux_screen_saver_inhibit(True)
+                self.screen_saver_disabled = True
+                self.screenSaverStateChanged.emit()
+                self.logger.info("Screen saver disabled for fullscreen mode")
+                
+            except Exception as e:
+                self.logger.warning(f"Failed to disable screen saver: {e}")
+                
+        elif not prevent and self.screen_saver_disabled:
+            # Re-enable screen saver
+            try:
+                # For Linux systems, remove inhibition
+                self._try_linux_screen_saver_inhibit(False)
+                self.screen_saver_disabled = False
+                self.screenSaverStateChanged.emit()
+                self.logger.info("Screen saver re-enabled")
+                
+            except Exception as e:
+                self.logger.warning(f"Failed to re-enable screen saver: {e}")
+    
+    def _try_linux_screen_saver_inhibit(self, inhibit: bool):
+        """Try to inhibit screen saver on Linux using common methods"""
+        try:
+            import subprocess
+            
+            if inhibit:
+                self.logger.debug("Attempting to disable screen saver...")
+                
+                # Method 1: xset (X11) - disable screen saver and DPMS
+                try:
+                    result1 = subprocess.run(['xset', 's', 'off'], check=False, capture_output=True, text=True)
+                    result2 = subprocess.run(['xset', '-dpms'], check=False, capture_output=True, text=True)
+                    if result1.returncode == 0 and result2.returncode == 0:
+                        self.logger.debug("Successfully applied xset screen saver inhibition")
+                    else:
+                        self.logger.debug(f"xset failed: {result1.stderr} {result2.stderr}")
+                except (subprocess.SubprocessError, FileNotFoundError) as e:
+                    self.logger.debug(f"xset not available: {e}")
+                
+                # Method 2: gsettings (GNOME)
+                try:
+                    result = subprocess.run(['gsettings', 'set', 'org.gnome.desktop.screensaver', 'idle-activation-enabled', 'false'], 
+                                          check=False, capture_output=True, text=True)
+                    if result.returncode == 0:
+                        self.logger.debug("Successfully applied GNOME screen saver inhibition")
+                    else:
+                        self.logger.debug(f"gsettings failed: {result.stderr}")
+                except (subprocess.SubprocessError, FileNotFoundError) as e:
+                    self.logger.debug(f"gsettings not available: {e}")
+                
+                # Method 3: Check if systemd-inhibit is available (but don't use it for now due to complexity)
+                try:
+                    result = subprocess.run(['which', 'systemd-inhibit'], 
+                                          check=False, capture_output=True, text=True)
+                    if result.returncode == 0:
+                        self.logger.debug("systemd-inhibit is available but not used in this implementation")
+                except (subprocess.SubprocessError, FileNotFoundError) as e:
+                    self.logger.debug(f"systemd-inhibit not available: {e}")
+                
+                # Method 4: caffeine-like approach - simulate user activity
+                self._start_activity_simulation()
+                    
+            else:
+                self.logger.debug("Attempting to restore screen saver...")
+                
+                # Stop activity simulation first
+                self._stop_activity_simulation()
+                
+                # Restore screen saver settings
+                try:
+                    result1 = subprocess.run(['xset', 's', 'on'], check=False, capture_output=True, text=True)
+                    result2 = subprocess.run(['xset', '+dpms'], check=False, capture_output=True, text=True)
+                    if result1.returncode == 0 and result2.returncode == 0:
+                        self.logger.debug("Successfully restored xset screen saver settings")
+                    else:
+                        self.logger.debug(f"xset restore failed: {result1.stderr} {result2.stderr}")
+                except (subprocess.SubprocessError, FileNotFoundError) as e:
+                    self.logger.debug(f"xset restore not available: {e}")
+                
+                try:
+                    result = subprocess.run(['gsettings', 'set', 'org.gnome.desktop.screensaver', 'idle-activation-enabled', 'true'], 
+                                          check=False, capture_output=True, text=True)
+                    if result.returncode == 0:
+                        self.logger.debug("Successfully restored GNOME screen saver settings")
+                    else:
+                        self.logger.debug(f"gsettings restore failed: {result.stderr}")
+                except (subprocess.SubprocessError, FileNotFoundError) as e:
+                    self.logger.debug(f"gsettings restore not available: {e}")
+                    
+        except Exception as e:
+            self.logger.debug(f"Linux screen saver inhibition failed: {e}")
+    
+    def _start_activity_simulation(self):
+        """Start simulating user activity to prevent screen saver"""
+        try:
+            if not hasattr(self, 'activity_timer'):
+                self.activity_timer = QTimer()
+                self.activity_timer.timeout.connect(self._simulate_activity)
+            
+            # Simulate activity every 30 seconds
+            self.activity_timer.start(30000)
+            self.logger.debug("Started activity simulation timer")
+            
+        except Exception as e:
+            self.logger.debug(f"Failed to start activity simulation: {e}")
+    
+    def _stop_activity_simulation(self):
+        """Stop simulating user activity"""
+        try:
+            if hasattr(self, 'activity_timer') and self.activity_timer.isActive():
+                self.activity_timer.stop()
+                self.logger.debug("Stopped activity simulation timer")
+        except Exception as e:
+            self.logger.debug(f"Failed to stop activity simulation: {e}")
+    
+    def _simulate_activity(self):
+        """Simulate minimal user activity to prevent screen saver"""
+        try:
+            import subprocess
+            
+            # Method 1: xdotool (if available) - move mouse by 1 pixel and back
+            try:
+                # Get current mouse position
+                result = subprocess.run(['xdotool', 'getmouselocation'], 
+                                      check=False, capture_output=True, text=True)
+                if result.returncode == 0:
+                    # Move mouse slightly and back to simulate activity
+                    subprocess.run(['xdotool', 'mousemove_relative', '1', '0'], 
+                                 check=False, capture_output=True)
+                    subprocess.run(['xdotool', 'mousemove_relative', '--', '-1', '0'], 
+                                 check=False, capture_output=True)
+                    self.logger.debug("Simulated mouse activity with xdotool")
+                    return
+            except (subprocess.SubprocessError, FileNotFoundError):
+                pass
+            
+            # Method 2: Use X11 directly via python-xlib if available
+            try:
+                from Xlib import display
+                from Xlib.ext.xtest import fake_input
+                from Xlib import X
+                
+                disp = display.Display()
+                # Simulate a key press/release that shouldn't affect anything (Shift_L)
+                fake_input(disp, X.KeyPress, 50)  # Shift_L keycode
+                fake_input(disp, X.KeyRelease, 50)
+                disp.sync()
+                self.logger.debug("Simulated key activity with python-xlib")
+                return
+                
+            except ImportError:
+                pass
+            
+        except Exception as e:
+            self.logger.debug(f"Activity simulation failed: {e}")
 
 
 class PlaylistInfo(QObject):
@@ -331,6 +518,9 @@ def main():
     
     app = QGuiApplication(sys.argv)
     
+    # Create screen saver manager
+    screen_saver_manager = ScreenSaverManager(app)
+    
     # Register QML types
     register_entity_types()
     
@@ -395,6 +585,8 @@ def main():
     # Ensure Ctrl+C works by connecting the signal to the default handler
     def signal_handler(signum, frame):
         print(f"[Python] Received signal {signum}, shutting down...")
+        # Re-enable screen saver when shutting down
+        screen_saver_manager.prevent_screen_saver(False)
         # Clean up playlist manager
         if playlist_manager:
             playlist_manager.cleanup()
@@ -428,6 +620,9 @@ def main():
     # Expose PlaylistManager directly to QML
     engine.rootContext().setContextProperty("playlistManager", playlist_manager)
     
+    # Make screen saver manager available to QML
+    engine.rootContext().setContextProperty("screenSaverManager", screen_saver_manager)
+    
     # Get the QML directory inside the package
     qml_dir = os.path.join(os.path.dirname(__file__), "qml")
     qml_dir = os.path.abspath(qml_dir)
@@ -444,6 +639,8 @@ def main():
     # Connect window closing signal to quit application
     def on_window_closing():
         print("[Python] Window closing, cleaning up...")
+        # Re-enable screen saver when closing
+        screen_saver_manager.prevent_screen_saver(False)
         if media_player:
             media_player.stop()
         # Clean up playlist manager
@@ -461,6 +658,8 @@ def main():
     if args.fullscreen:
         print("[Python] Starting in fullscreen mode...")
         root_object.showFullScreen()
+        # Prevent screen saver when starting in fullscreen
+        screen_saver_manager.prevent_screen_saver(True)
     
     media_player = root_object.findChild(QMediaPlayer, "mediaPlayer")
     
@@ -502,6 +701,8 @@ def main():
     finally:
         # Cleanup
         print("[Python] Application shutting down, performing cleanup...")
+        # Re-enable screen saver on shutdown
+        screen_saver_manager.prevent_screen_saver(False)
         if media_player:
             media_player.stop()
         print("[Python] Media player stopped.")

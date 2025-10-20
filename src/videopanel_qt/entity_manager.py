@@ -18,7 +18,7 @@ except Exception:
     websockets = None  # type: ignore
     _HAS_WEBSOCKETS = False
 from pathlib import Path
-from PySide6.QtCore import QObject, Signal, Property, QTimer, Slot
+from PySide6.QtCore import QObject, Signal, Property, QTimer, Slot, QMetaObject, Qt
 from PySide6.QtQml import qmlRegisterType
 import yaml
 
@@ -197,6 +197,8 @@ class EntityManager(QObject):
     bottomEntitiesChanged = Signal()
     topSlotsChanged = Signal()
     bottomSlotsChanged = Signal()
+    # Internal signal for thread-safe state updates
+    _stateUpdateRequested = Signal(dict)
     
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -252,6 +254,9 @@ class EntityManager(QObject):
             raise InvalidConfigurationException(
                 f"Failed parsing Home Assistant configuration at {config_path.resolve()}: {e}"
             ) from e
+
+        # Connect internal signal for thread-safe state updates
+        self._stateUpdateRequested.connect(self._apply_state_update_single)
 
         # Start websocket client in background if available, else fall back to periodic REST fetch
         if _HAS_WEBSOCKETS:
@@ -355,8 +360,16 @@ class EntityManager(QObject):
                             eid = new_state.get("entity_id")
                             if not eid:
                                 continue
-                            # Update single entity on Qt thread
-                            QTimer.singleShot(0, lambda s=new_state: self._apply_state_update_single(s))
+
+                            # Only process updates for tracked entities
+                            is_tracked = self._is_entity_tracked(eid)
+                            if is_tracked:
+                                try:
+                                  # Update single entity on Qt thread via signal
+                                  self.logger.debug(f"Emitting state update signal for tracked entity: {eid}")
+                                  self._stateUpdateRequested.emit(new_state)
+                                except Exception as e:
+                                  self.logger.error(f"Error emitting update signal for entity {eid}: {e}")
             except Exception as e:
                 if self._ws_stop.is_set():
                     break
@@ -410,7 +423,7 @@ class EntityManager(QObject):
         self._last_states = states or {}
         for group in self._entity_groups:
             for entity in group._entity_list:
-                eid = entity.entityId
+                eid = entity._entity_id
                 base_id, attr_path = self._split_entity_and_attribute(eid)
                 entry = states.get(base_id)
                 if not entry:
@@ -512,10 +525,24 @@ class EntityManager(QObject):
             return base, (path.split(".") if path else [])
         return eid, None
 
+    def _is_entity_tracked(self, base_id: str) -> bool:
+        """Check if an entity with the given base_id is being tracked."""
+        for group in self._entity_groups:
+            for entity in group.all_entities():
+                eid = entity._entity_id
+                entity_base_id, _ = self._split_entity_and_attribute(eid)
+                if entity_base_id == base_id:
+                    return True
+        return False
+
+    @Slot(dict)
     def _apply_state_update_single(self, new_state: Dict[str, Any]) -> None:
         base_id = new_state.get("entity_id")
+        self.logger.info(f"_apply_state_update_single called for entity: {base_id}")
         if not base_id:
+            self.logger.warning("_apply_state_update_single called with no entity_id")
             return
+                    
         entry = {
             "state": new_state.get("state"),
             "attributes": new_state.get("attributes", {})
@@ -533,7 +560,7 @@ class EntityManager(QObject):
         """Apply a single entity state update without clearing the full state cache."""
         for group in self._entity_groups:
             for entity in group._entity_list:
-                eid = entity.entityId
+                eid = entity._entity_id
                 entity_base_id, attr_path = self._split_entity_and_attribute(eid)
                 # Only update entities that match this base ID
                 if entity_base_id != base_id:

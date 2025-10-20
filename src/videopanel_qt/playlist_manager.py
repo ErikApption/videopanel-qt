@@ -302,9 +302,7 @@ class PlaylistManager(QObject):
     def _validate_playlist_items(self) -> None:
         """
         Validate that all video files in the playlists exist.
-        
-        Raises:
-            FileNotFoundError: If a video file is not found
+        Logs warnings for missing files instead of raising exceptions.
         """
         if not self.playlist_schedule:
             return
@@ -319,9 +317,14 @@ class PlaylistManager(QObject):
                             local_path = str(self.base_directory / local_path)
                         
                         if not Path(local_path).exists():
-                            raise FileNotFoundError(
-                                f"Playlist: {sub_playlist.name} - File {local_path} not found"
+                            logger.warning(
+                                f"Playlist '{sub_playlist.name}' - Video file not found: {local_path}"
                             )
+                else:
+                    # For non-file URIs (URLs), log info that we can't validate them
+                    logger.info(
+                        f"Playlist '{sub_playlist.name}' - Cannot validate remote URI: {video_item.video_uri}"
+                    )
     
     def _make_schedule_internal(self) -> None:
         """Internal timer callback to recalculate schedule."""

@@ -9,11 +9,10 @@ import os
 import logging
 import time
 
-# Add the src directory to the path so we can import our modules
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'src'))
+# Import path is now configured via pytest.ini and pyproject.toml
 
 from PySide6.QtGui import QGuiApplication
-from src.videopanel_qt.main import ScreenSaverManager
+from videopanel_qt.main import ScreenSaverManager
 
 def test_dbus_inhibition():
     """Test the D-Bus power management inhibition functionality"""

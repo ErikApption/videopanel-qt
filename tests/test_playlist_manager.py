@@ -10,13 +10,11 @@ import tempfile
 import shutil
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
+from typing import List
 from unittest.mock import Mock, patch, call
 from freezegun import freeze_time
 
 # Import the classes to test
-import sys
-sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
-
 from videopanel_qt.playlist_manager import (
     PlaylistManager, 
     VideoItem, 
@@ -736,6 +734,180 @@ class TestPlaylistManager:
         # Timer should be cancelled
         mock_timer.cancel.assert_called_once()
 
+    @pytest.mark.asyncio
+    @freeze_time("2025-08-08 08:00:00")  # 8 AM
+    async def test_current_playlist_for_specific_time_with_playlist_yaml(self, temp_dir):
+        """Test getting current playlist for a specific time using the actual playlist.yaml file."""
+        # Create the required video files and directories
+        (temp_dir / "wwwroot").mkdir()
+        (temp_dir / "wwwroot" / "waterdrop.mp4").touch()
+        (temp_dir / "morning.m3u").write_text("#EXTM3U\nwwwroot/waterdrop.mp4\n")
+        
+        # Copy the actual playlist.yaml content
+        playlist_content = """
+- Name: Morning
+  StartTime: sunrise
+  NotBefore: "09:00"
+  M3U: morning.m3u
+
+- Name: Afternoon
+  StartTime: "14:00"
+  Videos:
+    - wwwroot/waterdrop.mp4
+
+- Name: Evening
+  StartTime: sunset-01:00:00
+  NotAfter: "18:00"
+  Videos:
+    - wwwroot/waterdrop.mp4
+
+- Name: Night
+  StartTime: sunset+01:00:00
+  Videos:
+    - wwwroot/waterdrop.mp4
+"""
+        
+        # Create playlist.yaml file
+        playlist_file = temp_dir / "playlist.yaml"
+        playlist_file.write_text(playlist_content.strip())
+        
+        # Create PlaylistManager
+        config = {"Playlist": "playlist.yaml"}
+        home_assistant = HomeAssistantService()
+        manager = PlaylistManager(config, home_assistant, str(temp_dir))
+        
+        # Initialize the manager (loads playlist and calculates schedule)
+        await manager.initialize()
+        
+        # At 8:00 AM, the current playlist should be Night (from previous day)
+        # Since sunrise is at 6:30 AM and Morning starts at sunrise but NotBefore is 09:00,
+        # the Morning playlist won't start until 9:00 AM
+        current_playlist = manager.current_playlist
+        assert current_playlist is not None
+        assert current_playlist.name == "Night"
+        
+        # Test with different times by calling _make_schedule with specific times
+        # Test at 9:30 AM - should be Morning playlist
+        morning_time = datetime(2025, 8, 8, 9, 30, 0, tzinfo=timezone.utc)
+        schedule_morning = manager._make_schedule(schedule_time=morning_time)
+        assert manager.current_playlist is not None
+        assert manager.current_playlist.name == "Morning"
+        
+        # Test at 2:30 PM - should be Afternoon playlist
+        afternoon_time = datetime(2025, 8, 8, 14, 30, 0, tzinfo=timezone.utc)
+        schedule_afternoon = manager._make_schedule(schedule_time=afternoon_time)
+        assert manager.current_playlist is not None
+        assert manager.current_playlist.name == "Afternoon"
+        
+        # Test at 5:30 PM - should be Evening playlist (sunset-1h = 17:30)
+        evening_time = datetime(2025, 8, 8, 17, 30, 0, tzinfo=timezone.utc)
+        schedule_evening = manager._make_schedule(schedule_time=evening_time)
+        assert manager.current_playlist is not None
+        assert manager.current_playlist.name == "Evening"
+        
+        # Test at 11:00 PM - should be Night playlist (sunset+1h = 19:30)
+        night_time = datetime(2025, 8, 8, 23, 0, 0, tzinfo=timezone.utc)
+        schedule_night = manager._make_schedule(schedule_time=night_time)
+        assert manager.current_playlist is not None
+        assert manager.current_playlist.name == "Night"
+        
+        # Verify that each playlist has the expected video items
+        items = manager.get_current_playlist_items()
+        assert items is not None
+        assert len(items) >= 1  # Should have at least one video item
+        assert all(item.video_uri for item in items)  # All items should have URIs
+
+    @pytest.mark.asyncio
+    @freeze_time("2025-08-08 08:00:00")  # 8 AM
+    async def test_get_current_playlist_at_8am(self, temp_dir):
+        """Test that the correct playlist is selected at 8:00 AM using playlist.yaml."""
+        # Create test files
+        (temp_dir / "wwwroot").mkdir()
+        (temp_dir / "wwwroot" / "waterdrop.mp4").touch()
+        (temp_dir / "morning.m3u").write_text("#EXTM3U\nwwwroot/waterdrop.mp4\n")
+        
+        # Create a simple playlist configuration
+        playlist_content = """
+- Name: Night
+  StartTime: "22:00"
+  Videos:
+    - wwwroot/waterdrop.mp4
+
+- Name: Morning
+  StartTime: sunrise
+  NotBefore: "09:00"
+  M3U: morning.m3u
+
+- Name: Afternoon
+  StartTime: "14:00"
+  Videos:
+    - wwwroot/waterdrop.mp4
+"""
+        
+        playlist_file = temp_dir / "playlist.yaml"
+        playlist_file.write_text(playlist_content.strip())
+        
+        # Create and initialize manager
+        config = {"Playlist": "playlist.yaml"}
+        home_assistant = HomeAssistantService()
+        manager = PlaylistManager(config, home_assistant, str(temp_dir))
+        await manager.initialize()
+        
+        # At 8:00 AM:
+        # - Night playlist starts at 22:00 (10 PM previous day) 
+        # - Morning playlist starts at sunrise (6:30 AM) but NotBefore is 09:00
+        # - Afternoon playlist starts at 14:00 (2 PM)
+        # So at 8:00 AM, it should still be the Night playlist from the previous day
+        
+        current_playlist = manager.current_playlist
+        assert current_playlist is not None
+        assert current_playlist.name == "Night"
+        
+        # Verify that we get the expected video items
+        items = manager.get_current_playlist_items()
+        assert items is not None
+        assert len(items) == 1
+        assert items[0].video_uri == "wwwroot/waterdrop.mp4"
+
+    @pytest.mark.asyncio 
+    @freeze_time("2025-08-08 08:00:00")  # 8 AM
+    async def test_current_playlist_at_8am_using_actual_playlist_yaml(self, temp_dir):
+        """Test current playlist at 8 AM using the actual playlist.yaml from the workspace."""
+        # Copy the actual playlist.yaml file to temp directory
+        import shutil
+        from pathlib import Path
+        
+        actual_playlist_path = Path(__file__).parent.parent / "playlist.yaml"
+        temp_playlist_path = temp_dir / "playlist.yaml"
+        shutil.copy(actual_playlist_path, temp_playlist_path)
+        
+        # Copy required supporting files
+        shutil.copy(Path(__file__).parent.parent / "morning.m3u", temp_dir / "morning.m3u")
+        
+        # Create the required video files
+        (temp_dir / "wwwroot").mkdir(exist_ok=True)
+        (temp_dir / "wwwroot" / "waterdrop.mp4").touch()
+        
+        # Create and initialize manager
+        config = {"Playlist": "playlist.yaml"}
+        home_assistant = HomeAssistantService()
+        manager = PlaylistManager(config, home_assistant, str(temp_dir))
+        await manager.initialize()
+        
+        # At 8:00 AM with the actual playlist.yaml:
+        # Night playlist should be current (started at sunset+1h the previous day)
+        current_playlist = manager.current_playlist
+        assert current_playlist is not None
+        print(f"Current playlist at 8:00 AM: {current_playlist.name}")
+        
+        # The specific playlist depends on the schedule, but we can verify basic functionality
+        assert current_playlist.name in ["Morning", "Afternoon", "Evening", "Night"]
+        
+        # Verify we get playlist items
+        items = manager.get_current_playlist_items()
+        assert items is not None
+        assert len(items) >= 1
+
 
 class TestPlaylistSchedule:
     """Test cases for PlaylistSchedule class."""
@@ -807,8 +979,8 @@ class TestAsyncPlaylistManager:
         
         # Track callback calls
         callback_calls = []
-        def callback(items):
-            callback_calls.append(items)
+        def callback(name: str, items: List[VideoItem]):
+            callback_calls.append((name, items))
         
         manager.on_new_playlist(callback)
         

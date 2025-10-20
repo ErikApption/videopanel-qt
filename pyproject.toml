@@ -6,6 +6,11 @@ authors = ["Erik <erik@apption.com>"]
 readme = "README.md"
 packages = [{include = "videopanel_qt", from = "src"}]
 
+[tool.setuptools_scm]
+
+[tool.pytest.main]
+pythonpath = ["src"]
+
 [tool.poetry.scripts]
 start = "videopanel_qt.main:main"
 

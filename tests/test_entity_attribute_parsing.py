@@ -1,4 +1,4 @@
-from src.videopanel_qt.entity_manager import EntityManager
+from videopanel_qt.entity_manager import EntityManager
 
 
 def test_split_entity_and_attribute_legacy():

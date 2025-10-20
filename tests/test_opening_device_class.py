@@ -3,7 +3,7 @@ Test for device_class handling, specifically the "opening" device class
 """
 import pytest
 from unittest.mock import Mock
-from src.videopanel_qt.entity_manager import EntityManager, EntityData, EntityGroupData
+from videopanel_qt.entity_manager import EntityManager, EntityData, EntityGroupData
 
 
 def test_opening_device_class_on_state():

@@ -43,5 +43,5 @@ Layouts:
   - Position: "TopCenter"
     TextSize: 3
     Items:
-      - Entities: ["media_player.kitchen_mpd"]
+      - Entities: ["media_player.kitchen_mpd.attribute.media_title"]
         

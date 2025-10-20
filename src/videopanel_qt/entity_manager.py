@@ -411,7 +411,7 @@ class EntityManager(QObject):
                 entity.entityValue = display_value
 
                 # Basic coloring heuristics
-                if (not attr_path) and (eid.startswith("binary_sensor.") or eid.startswith("switch.")) or (not attr_path and str(state).lower() in ("on", "off")):
+                if (not attr_path) and (base_id.startswith("binary_sensor.") or base_id.startswith("switch.")) or (not attr_path and str(state).lower() in ("on", "off")):
                     entity.valueColor = "#FFC107" if str(state).lower() == "on" else "#757575"
                 elif device_class == "temperature":
                     entity.valueColor = "#4A9EFF"
@@ -422,14 +422,18 @@ class EntityManager(QObject):
         self._rebuild_slots_emit()
 
     def _split_entity_and_attribute(self, eid: str) -> tuple[str, Optional[list[str]]]:
-        """Split IDs like 'sun.sun.attribute.next_setting' into ('sun.sun', ['next_setting']).
-        Returns (base_entity_id, attribute_path_list or None).
+        """Split an entity reference into base entity id and optional attribute path.
+
+        Supports the following syntaxes:
+        - 'entity.domain.attribute.attr' -> ('entity.domain', ['attr'])  [legacy]
+        - 'entity.domain' -> ('entity.domain', None)
         """
+        if not eid:
+            return eid, None
         token = ".attribute."
         if token in eid:
             base, path = eid.split(token, 1)
-            # Allow nested attribute path like a.b.c
-            return base, path.split(".") if path else []
+            return base, (path.split(".") if path else [])
         return eid, None
 
     def _apply_state_update_single(self, new_state: Dict[str, Any]) -> None:
@@ -586,8 +590,9 @@ class EntityManager(QObject):
                     format_str = item.format or "{0}"
                     group = self.add_group(position=position, format_str=format_str)
                     for entity_id in entities:
-                        # Create a temporary display title from entity ID
-                        title = entity_id.replace("sensor.", "").replace("binary_sensor.", "").replace("_", " ").title()
+                        # Create a temporary display title from base entity ID (ignore attribute part if provided)
+                        base_eid, _ = self._split_entity_and_attribute(entity_id)
+                        title = base_eid.replace("sensor.", "").replace("binary_sensor.", "").replace("_", " ").title()
                         
                         # Add the entity
                         group.add_entity(

@@ -24,6 +24,7 @@ def run_tests(test_pattern=None, verbose=False, coverage=False):
     else:
         cmd.append("tests/test_playlist_manager.py")
     
+    cmd.append("tests/test_entity_attribute_parsing.py");
     print(f"Running: {' '.join(cmd)}")
     result = subprocess.run(cmd, cwd=Path(__file__).parent)
     return result.returncode
@@ -56,7 +57,7 @@ def main():
     
     if args.list_tests:
         # List available tests
-        cmd = ["poetry", "run", "pytest", "tests/test_playlist_manager.py", "--collect-only", "-q"]
+        cmd = ["poetry", "run", "pytest", "tests/test_playlist_manager.py", "tests/test_entity_attribute_parsing.py","--collect-only", "-q"]
         subprocess.run(cmd, cwd=Path(__file__).parent)
         return 0
     

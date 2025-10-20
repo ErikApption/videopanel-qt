@@ -10,7 +10,7 @@ QtObject {
     // Base sizes (at 1920x1080)
     property real baseTitleSize: 22
     property real baseValueSize: 32
-    property real baseUiSize: 12
+    property real baseUiSize: 18
     // Scale factor (set from Main.qml based on window size)
     property real scale: 1.0
     // Derived sizes

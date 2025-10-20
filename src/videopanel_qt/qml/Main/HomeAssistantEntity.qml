@@ -104,8 +104,6 @@ Rectangle {
         }
     }
     
-    // Optional click handler (can be connected from parent)
-    signal clicked()
     
     // Smooth opacity transitions
     Behavior on opacity {

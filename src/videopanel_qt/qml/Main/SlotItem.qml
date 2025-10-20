@@ -94,7 +94,7 @@ Item {
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         anchors.topMargin: parent.height * root.verticalMarginRatio
-        anchors.bottomMargin: parent.height * root.verticalMarginRatio
+        anchors.bottomMargin: parent.height * root.verticalMarginRatio + 20
         anchors.left: parent.left
         anchors.right: parent.right
         visible: getSlot() && getSlot().type === "datetime"

@@ -13,7 +13,7 @@ ColumnLayout {
     // Horizontal text alignment: "left" | "center" | "right"
     property string alignment: "right"
 
-    spacing: 5
+    spacing: 0
 
     // Timer to update the time every second
     Timer {
@@ -52,6 +52,7 @@ ColumnLayout {
         color: Theme.textPrimary
         font.pixelSize: Theme.titleSize
         Layout.fillWidth: true
+        Layout.topMargin: -20
         horizontalAlignment: {
             switch (root.alignment) {
             case "center":
@@ -64,24 +65,24 @@ ColumnLayout {
         }
     }
 
-    // Day of week display
-    Text {
-        text: getCurrentDayOfWeek()
-        color: Theme.textSecondary
-        font.pixelSize: Theme.uiSize
-        Layout.fillWidth: true
-        horizontalAlignment: {
-            switch (root.alignment) {
-            case "center":
-                return Text.AlignHCenter;
-            case "left":
-                return Text.AlignLeft;
-            default:
-                return Text.AlignRight;
-            }
-        }
-        visible: showDayOfWeek
-    }
+    // // Day of week display
+    // Text {
+    //     text: getCurrentDayOfWeek()
+    //     color: Theme.textSecondary
+    //     font.pixelSize: Theme.uiSize
+    //     Layout.fillWidth: true
+    //     horizontalAlignment: {
+    //         switch (root.alignment) {
+    //         case "center":
+    //             return Text.AlignHCenter;
+    //         case "left":
+    //             return Text.AlignLeft;
+    //         default:
+    //             return Text.AlignRight;
+    //         }
+    //     }
+    //     visible: showDayOfWeek
+    // }
 
     function updateTime() {
     // This function doesn't need to do anything,
@@ -126,7 +127,7 @@ ColumnLayout {
         var day = now.getDate();
 
         // Format as YYYY-MM-DD
-        return year + "-" + (month < 10 ? "0" : "") + month + "-" + (day < 10 ? "0" : "") + day;
+        return getCurrentDayOfWeek() + " " + year + "-" + (month < 10 ? "0" : "") + month + "-" + (day < 10 ? "0" : "") + day;
     }
 
     function getCurrentDayOfWeek() {

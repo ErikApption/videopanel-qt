@@ -390,7 +390,7 @@ class EntityGroupData(QObject):
         except Exception as e:
             self.logger.warning(f"Error formatting combined entities: {e}")
             # Fallback: show all entity values separated by spaces
-            return " ".join(str(e.entityValue) for e in self._entity_list if e.entityValue)
+            return " ".join(str(e._entity_value) for e in self._entity_list if e._entity_value)
 
 class EntityManager(QObject):
     """Manages Home Assistant entities for dynamic creation in QML"""
@@ -1023,6 +1023,12 @@ class EntityManager(QObject):
                     # Store the title override in the group for later use
                     group._title_override = title_override
                     
+                    # If there are multiple entities, mark this group as combined BEFORE adding entities
+                    # This ensures the group displays correctly from the start
+                    if len(entities) > 1:
+                        group._is_combined = True
+                        self.logger.info(f"Group with {len(entities)} entities marked as combined")
+                    
                     for entity_id in entities:
                         # Use title override if provided, otherwise create default from entity ID
                         if title_override is not None:
@@ -1039,11 +1045,6 @@ class EntityManager(QObject):
                             title=title,
                             value="Loading..."
                         )
-                    
-                    # If there are multiple entities, mark this group as combined (not rotating)
-                    if len(entities) > 1:
-                        group._is_combined = True
-                        self.logger.info(f"Group with {len(entities)} entities marked as combined")
                     
                     # Append group to the column
                     if position == "top":

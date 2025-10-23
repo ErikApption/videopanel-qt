@@ -573,7 +573,7 @@ class EntityManager(QObject):
     @Slot(dict)
     def _apply_state_update_single(self, new_state: Dict[str, Any]) -> None:
         base_id = new_state.get("entity_id")
-        self.logger.info(f"_apply_state_update_single called for entity: {base_id}")
+        self.logger.debug(f"_apply_state_update_single called for entity: {base_id}")
         if not base_id:
             self.logger.warning("_apply_state_update_single called with no entity_id")
             return

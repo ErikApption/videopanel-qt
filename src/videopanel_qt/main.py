@@ -393,8 +393,12 @@ def main():
     logging.Formatter.converter = lambda *args: time.localtime()
     logger = logging.getLogger(__name__)
 
+    # Determine playlist directory for layout config lookup
+    playlist_path = args.playlist or "playlist.yaml"
+    playlist_dir = Path(playlist_path).parent if playlist_path else Path(".")
+    
     loader = ConfigLoader()
-    layout_config = loader.load_layout_config()  # Validates automatically    
+    layout_config = loader.load_layout_config(preferred_dir=playlist_dir)  # Validates automatically    
 
     app = QGuiApplication(sys.argv)
     

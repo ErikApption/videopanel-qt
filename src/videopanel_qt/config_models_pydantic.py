@@ -4,7 +4,11 @@ Enhanced configuration models using Pydantic for validation and type safety.
 from typing import List, Optional, Union
 from pathlib import Path
 import yaml
+import logging
 from pydantic import BaseModel, Field, field_validator, ConfigDict
+
+
+logger = logging.getLogger(__name__)
 
 
 class HomeAssistantConfig(BaseModel):
@@ -142,11 +146,29 @@ class ConfigLoader:
         self.config_dir = Path(config_dir)
    
     
-    def load_layout_config(self, filename: str = 'layout.yaml') -> LayoutConfig:
-        """Load and validate layout configuration."""
+    def load_layout_config(self, filename: str = 'layout.yaml', preferred_dir: Union[str, Path, None] = None) -> LayoutConfig:
+        """Load and validate layout configuration.
+        
+        Args:
+            filename: Name of the layout config file (default: 'layout.yaml')
+            preferred_dir: Optional directory to check first for the layout file.
+                          If provided and the file exists there, it will be used.
+                          Otherwise, falls back to self.config_dir.
+        """
+        # Check preferred directory first if provided
+        if preferred_dir is not None:
+            preferred_path = Path(preferred_dir) / filename
+            if preferred_path.exists():
+                logger.info(f"Loading layout config from playlist directory: {preferred_path}")
+                return LayoutConfig.load_from_yaml(preferred_path)
+            else:
+                logger.debug(f"No layout config found in preferred directory: {preferred_path}")
+        
+        # Fall back to default config directory
         file_path = self.config_dir / filename
         if not file_path.exists():
             raise FileNotFoundError(f"Layout config file not found: {file_path}")
+        logger.info(f"Loading layout config from default directory: {file_path}")
         return LayoutConfig.load_from_yaml(file_path)
         
     def validate_configs(self) -> dict[str, bool]:

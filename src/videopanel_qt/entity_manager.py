@@ -50,6 +50,9 @@ class EntityData(QObject):
         self._value_color = value_color
         self._background_color = background_color
         self._entity_picture = entity_picture
+        # Store raw value and attributes for combined formatting
+        self._raw_value = entity_value
+        self._attributes = {}
     
     def _set_property(self, attr_name, value, signal):
         """Helper method to set property with change notification"""
@@ -142,6 +145,7 @@ class EntityGroupData(QObject):
         global Group_ID_Counter
         self._group_id = Group_ID_Counter
         Group_ID_Counter += 1
+        self._is_combined = False  # True if multiple entities should be combined, not rotated
     
     def _set_property(self, attr_name, value, signal):
         """Helper method to set property with change notification"""
@@ -156,15 +160,32 @@ class EntityGroupData(QObject):
         return self._entity_index
 
     def entityTitle(self) -> str:
+        # If title override is set (including empty string), use it
+        if self._title_override is not None:
+            return self._title_override
+        
+        # For combined groups, always show the first entity's title
+        if self._is_combined and self._entity_list:
+            # Access the private attribute directly to avoid Property descriptor issues
+            return str(self._entity_list[0]._entity_title)
+        
+        # For rotating groups, show current entity's title
         entity = self._current_entity()
         if entity:
-            return entity.entityTitle
+            # Access the private attribute directly to avoid Property descriptor issues
+            return str(entity._entity_title)
         return ""
 
     def entityValue(self) -> str:
+        # For combined groups with multiple entities, format all entities together
+        if self._is_combined and len(self._entity_list) > 1:
+            return self._format_combined_value()
+        
+        # For single entities or rotating groups, show current entity's value
         entity = self._current_entity()
         if entity:
-            return entity.entityValue
+            # Access the private attribute directly to avoid Property descriptor issues
+            return str(entity._entity_value)
         return ""
 
     @entityIndex.setter
@@ -288,6 +309,88 @@ class EntityGroupData(QObject):
         except Exception as e:
             self.logger.warning(f"Error applying format string '{self._format_str}': {e}")
             return str(raw_value) if raw_value is not None else ""
+    
+    def _format_combined_value(self) -> str:
+        """
+        Format multiple entities together using the format string.
+        This supports format strings like "{0:.1f} {0:unit} - {1}" where
+        {0}, {1}, {2} etc. refer to different entities in the group.
+        """
+        if not self._format_str or not self._entity_list:
+            return ""
+        
+        try:
+            # Create a custom format object for each entity
+            class EntityFormatter:
+                def __init__(self, value, attrs):
+                    self.value = value
+                    self.attrs = attrs
+                
+                def __format__(self, format_spec):
+                    # Handle special attribute accessors like "unit"
+                    if format_spec == "unit":
+                        return str(self.attrs.get("unit_of_measurement", ""))
+                    elif format_spec and not any(c in format_spec for c in "0123456789.:<"):
+                        # Attribute name (no digits, dots, or format chars)
+                        return str(self.attrs.get(format_spec, ""))
+                    elif format_spec:
+                        # Standard Python format spec (numbers, dates, etc.)
+                        # Check if it's a numeric format (contains digits or '.')
+                        if any(c in format_spec for c in "0123456789.eEfFgG%"):
+                            # Try to parse as number for numeric formatting
+                            try:
+                                num_value = float(self.value)
+                                return format(num_value, format_spec)
+                            except (ValueError, TypeError):
+                                return str(self.value) if self.value is not None else ""
+                        elif ":" in format_spec or any(c in format_spec for c in "hHmMsStTyYdD"):
+                            # Looks like datetime formatting
+                            try:
+                                from datetime import datetime
+                                if isinstance(self.value, str):
+                                    # Try ISO format first
+                                    try:
+                                        dt = datetime.fromisoformat(self.value.replace('Z', '+00:00'))
+                                    except:
+                                        # Try other common formats
+                                        try:
+                                            dt = datetime.strptime(self.value, "%Y-%m-%d %H:%M:%S")
+                                        except:
+                                            # Try without time
+                                            dt = datetime.strptime(self.value, "%Y-%m-%d")
+                                    
+                                    # Convert Python datetime format spec to strftime
+                                    # Simple mapping for common cases
+                                    format_map = {
+                                        "hh:mm tt": "%I:%M %p",
+                                        "HH:mm": "%H:%M",
+                                        "yyyy-MM-dd": "%Y-%m-%d",
+                                    }
+                                    strftime_format = format_map.get(format_spec, format_spec)
+                                    return dt.strftime(strftime_format)
+                            except Exception as e:
+                                self.attrs.get('_logger', logging.getLogger(__name__)).debug(f"Datetime parsing failed: {e}")
+                                pass
+                    return str(self.value) if self.value is not None else ""
+                
+                def __str__(self):
+                    return str(self.value) if self.value is not None else ""
+            
+            # Create formatters for all entities using their stored raw values and attributes
+            formatters = []
+            for entity in self._entity_list:
+                # Use the stored raw value and attributes
+                raw_value = getattr(entity, '_raw_value', entity._entity_value)
+                attrs = getattr(entity, '_attributes', {})
+                formatters.append(EntityFormatter(raw_value, attrs))
+            
+            # Format the string with all entity formatters
+            return self._format_str.format(*formatters)
+            
+        except Exception as e:
+            self.logger.warning(f"Error formatting combined entities: {e}")
+            # Fallback: show all entity values separated by spaces
+            return " ".join(str(e.entityValue) for e in self._entity_list if e.entityValue)
 
 class EntityManager(QObject):
     """Manages Home Assistant entities for dynamic creation in QML"""
@@ -592,6 +695,11 @@ class EntityManager(QObject):
                 # Apply format string if configured
                 entity_index = group._entity_list.index(entity)
                 formatted_value = group.format_entity_value(entity_index, raw_value, attrs)
+                
+                # Store raw value and attributes for combined formatting
+                entity._raw_value = raw_value
+                entity._attributes = attrs
+                
                 entity.entityValue = formatted_value if formatted_value else display_value
 
                 # Apply centralized color logic
@@ -756,6 +864,11 @@ class EntityManager(QObject):
                 # Apply format string if configured
                 entity_index = group._entity_list.index(entity)
                 formatted_value = group.format_entity_value(entity_index, raw_value, attrs)
+                
+                # Store raw value and attributes for combined formatting
+                entity._raw_value = raw_value
+                entity._attributes = attrs
+                
                 entity.entityValue = formatted_value if formatted_value else display_value
 
                 # Apply centralized color logic
@@ -926,6 +1039,12 @@ class EntityManager(QObject):
                             title=title,
                             value="Loading..."
                         )
+                    
+                    # If there are multiple entities, mark this group as combined (not rotating)
+                    if len(entities) > 1:
+                        group._is_combined = True
+                        self.logger.info(f"Group with {len(entities)} entities marked as combined")
+                    
                     # Append group to the column
                     if position == "top":
                         self._top_columns[col_index].append({"type": "group", "group": group})
@@ -996,16 +1115,30 @@ class EntityManager(QObject):
         if cur is None:
             return { 'type': 'homeassistant', 'props': { 'entityId': '', 'entityTitle': '', 'entityValue': '' } }
         
+        # For combined groups, get title and value from the group itself
+        if group._is_combined:
+            entity_title = group.entityTitle()
+            entity_value = group.entityValue()
+            # Use the first entity's ID for binding purposes
+            entity_id = self._get_entity_string_property(cur, 'entityId')
+            # Check if first entity has a picture
+            entity_picture = self._get_entity_string_property(cur, 'entityPicture')
+        else:
+            # For rotating groups, use current entity's values
+            entity_id = self._get_entity_string_property(cur, 'entityId')
+            entity_title = self._get_entity_string_property(cur, 'entityTitle')
+            entity_value = self._get_entity_string_property(cur, 'entityValue')
+            entity_picture = self._get_entity_string_property(cur, 'entityPicture')
+        
         # Check if entity has a picture - if so, use the image variant
-        entity_picture = self._get_entity_string_property(cur, 'entityPicture')
         slot_type = 'homeassistantimage' if entity_picture else 'homeassistant'
-        # Use helper method to safely get string values without Property descriptor issues
+        
         return {
             'type': slot_type,
             'props': {
-                'entityId': self._get_entity_string_property(cur, 'entityId'),
-                'entityTitle': self._get_entity_string_property(cur, 'entityTitle'),
-                'entityValue': self._get_entity_string_property(cur, 'entityValue')
+                'entityId': entity_id,
+                'entityTitle': entity_title,
+                'entityValue': entity_value
             }
         }
 
@@ -1076,7 +1209,8 @@ class EntityManager(QObject):
                 for it in col_items:
                     if it.get("type") == "group":
                         grp = it.get("group")
-                        if grp and len(grp.all_entities()) > 1:
+                        # Skip advancing combined groups (they show all entities at once)
+                        if grp and len(grp.all_entities()) > 1 and not grp._is_combined:
                             grp.advance_index()
                             changed = True
         if changed:

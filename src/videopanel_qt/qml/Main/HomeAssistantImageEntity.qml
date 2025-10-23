@@ -70,11 +70,11 @@ Rectangle {
             id: entityImage
             visible: entityPicture !== ""
             source: entityPicture
-            width: visible ? imageSize : 0
-            height: visible ? imageSize : 0
             fillMode: Image.PreserveAspectFit
             asynchronous: true
             
+            Layout.preferredWidth: visible ? entityContainer.height * 0.8 : 0
+            Layout.preferredHeight: visible ? entityContainer.height * 0.8 : 0
             Layout.alignment: Qt.AlignVCenter
             
             // Clip to rounded corners

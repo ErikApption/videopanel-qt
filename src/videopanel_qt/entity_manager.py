@@ -57,7 +57,12 @@ class EntityData(QObject):
         current_value = getattr(self, attr_name)
         if current_value != str_value:
             setattr(self, attr_name, str_value)
-            signal.emit()
+            try:
+                signal.emit()
+            except RuntimeError:
+                # Signal source has been deleted (e.g., entity rotated out)
+                # This is safe to ignore as the entity is no longer active
+                pass
 
     # Properties with simplified setters using helper method
     @Property(str, notify=entityIdChanged)

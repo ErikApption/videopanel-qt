@@ -14,7 +14,7 @@ def test_opening_device_class_on_state():
     em.logger = Mock()
     
     # Create a test entity group with one entity
-    group = EntityGroupData.__new__(EntityGroupData)
+    group = EntityGroupData()
     group._entity_list = []
     group._entity_index = 0
     
@@ -59,7 +59,7 @@ def test_opening_device_class_off_state():
     em.logger = Mock()
     
     # Create a test entity group with one entity
-    group = EntityGroupData.__new__(EntityGroupData)
+    group = EntityGroupData()
     group._entity_list = []
     group._entity_index = 0
     
@@ -104,7 +104,7 @@ def test_non_opening_device_class_still_works():
     em.logger = Mock()
     
     # Create a test entity group with one entity
-    group = EntityGroupData.__new__(EntityGroupData)
+    group = EntityGroupData()
     group._entity_list = []
     group._entity_index = 0
     

@@ -30,6 +30,25 @@ from videopanel_qt.playlist_manager import PlaylistManager, VideoItem, HomeAssis
 from videopanel_qt.entity_manager import EntityManager, register_entity_types
 from videopanel_qt.screensaver_manager import ScreenSaverManager
 
+def truncate_title(title: str, max_words: int = 10) -> str:
+    """
+    Truncate title if it has more than max_words words.
+    
+    Args:
+        title: The title to truncate
+        max_words: Maximum number of words before truncation (default: 10)
+        
+    Returns:
+        Truncated title with '...' appended if truncated, otherwise original title
+    """
+    if not title:
+        return title
+    
+    words = title.split()
+    if len(words) > max_words:
+        return ' '.join(words[:max_words]) + '...'
+    return title
+
 class PlaylistInfo(QObject):
     """QObject to expose playlist information to QML"""
     
@@ -55,8 +74,10 @@ class PlaylistInfo(QObject):
         return self._current_item_title
 
     def setCurrentItemTitle(self, title: str):
-        if self._current_item_title != title:
-            self._current_item_title = title
+        # Truncate title if it has more than 10 words
+        truncated_title = truncate_title(title)
+        if self._current_item_title != truncated_title:
+            self._current_item_title = truncated_title
             self.currentItemTitleChanged.emit()
 
 class MediaEventHandler:

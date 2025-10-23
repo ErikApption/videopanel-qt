@@ -459,10 +459,19 @@ class EntityManager(QObject):
                 if icon:
                     entity.entityIcon = str(icon)
                 
-                # Update entity picture from attributes
+                # Update entity picture from attributes (always update to reflect current state)
                 entity_picture = attrs.get("entity_picture", "")
                 if entity_picture:
-                    entity.entityPicture = str(entity_picture)
+                    # Prepend base URL for relative paths, keep absolute URLs as-is
+                    if entity_picture.startswith(('http://', 'https://')):
+                        entity.entityPicture = str(entity_picture)
+                    else:
+                        base = self._ha_host.rstrip('/')
+                        # Remove leading slash from entity_picture to avoid double slashes
+                        pic_path = entity_picture.lstrip('/')
+                        entity.entityPicture = f"{base}/{pic_path}"
+                else:
+                    entity.entityPicture = ""
 
                 # Compose display value (supports attribute path like sun.sun.attribute.next_setting)
                 display_value: str
@@ -601,10 +610,19 @@ class EntityManager(QObject):
                 if icon:
                     entity.entityIcon = str(icon)
                 
-                # Update entity picture from attributes
+                # Update entity picture from attributes (always update to reflect current state)
                 entity_picture = attrs.get("entity_picture", "")
                 if entity_picture:
-                    entity.entityPicture = str(entity_picture)
+                    # Prepend base URL for relative paths, keep absolute URLs as-is
+                    if entity_picture.startswith(('http://', 'https://')):
+                        entity.entityPicture = str(entity_picture)
+                    else:
+                        base = self._ha_host.rstrip('/')
+                        # Remove leading slash from entity_picture to avoid double slashes
+                        pic_path = entity_picture.lstrip('/')
+                        entity.entityPicture = f"{base}/{pic_path}"
+                else:
+                    entity.entityPicture = ""
 
                 # Compose display value (supports attribute path like sun.sun.attribute.next_setting)
                 display_value: str
@@ -835,7 +853,8 @@ class EntityManager(QObject):
                 'entityTitle': '_entity_title',
                 'entityValue': '_entity_value',
                 'entityIcon': '_entity_icon',
-                'valueColor': '_value_color'
+                'valueColor': '_value_color',
+                'entityPicture': '_entity_picture'
             }
             
             private_attr = attr_map.get(prop_name)
@@ -854,9 +873,12 @@ class EntityManager(QObject):
         if cur is None:
             return { 'type': 'homeassistant', 'props': { 'entityId': '', 'entityTitle': '', 'entityValue': '' } }
         
+        # Check if entity has a picture - if so, use the image variant
+        entity_picture = self._get_entity_string_property(cur, 'entityPicture')
+        slot_type = 'homeassistantimage' if entity_picture else 'homeassistant'
         # Use helper method to safely get string values without Property descriptor issues
         return {
-            'type': 'homeassistant',
+            'type': slot_type,
             'props': {
                 'entityId': self._get_entity_string_property(cur, 'entityId'),
                 'entityTitle': self._get_entity_string_property(cur, 'entityTitle'),

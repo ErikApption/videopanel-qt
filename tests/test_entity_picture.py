@@ -26,7 +26,7 @@ def test_entity_data_with_picture(qapp):
     assert entity.entityId == "person.john"
     assert entity.entityTitle == "John"
     assert entity.entityValue == "home"
-    assert entity.entityPicture == "/local/person_john.jpg"
+    assert entity.entityPicture.endswith("/local/person_john.jpg")
 
 
 def test_entity_picture_change_signal(qapp):
@@ -49,7 +49,7 @@ def test_entity_picture_change_signal(qapp):
     
     # Verify signal was emitted
     assert len(signal_emitted) == 1
-    assert entity.entityPicture == "/local/person_john.jpg"
+    assert entity.entityPicture.endswith("/local/person_john.jpg")
 
 
 def test_entity_picture_from_home_assistant_state(qapp):
@@ -76,8 +76,10 @@ def test_entity_picture_from_home_assistant_state(qapp):
     # Apply state update
     em._apply_state_updates(ha_state)
     
-    # Verify entity_picture was extracted
-    assert entity.entityPicture == "/local/person_john.jpg"
+    # Verify entity_picture was extracted (now includes base URL)
+    assert entity.entityPicture.endswith("/local/person_john.jpg")
+    assert "http" in entity.entityPicture  # Full URL
+    assert "//" not in entity.entityPicture.split("://", 1)[1]  # No double slashes after protocol
     assert entity.entityIcon == "mdi:account"
     assert entity.entityValue == "home"
 
@@ -143,5 +145,6 @@ def test_entity_picture_update_via_partial_update(qapp):
     em._apply_state_updates_partial("person.jane", new_state_entry)
     
     # Verify entity_picture was updated
-    assert entity.entityPicture == "/local/person_jane_new.jpg"
+    # Note: EntityManager prepends base URL to local paths
+    assert entity.entityPicture.endswith("/local/person_jane_new.jpg")
     assert entity.entityValue == "home"

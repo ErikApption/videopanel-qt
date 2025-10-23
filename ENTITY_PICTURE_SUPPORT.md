@@ -2,7 +2,18 @@
 
 ## Overview
 
-The `HomeAssistantImageEntity` QML component now supports displaying entity pictures from Home Assistant entities that have an `entity_picture` attribute.
+The `HomeAssistantImageEntity` QML component now supports displaying entity pictures from Home Assistant entities that have an `entity_picture` attribute. **The system automatically detects when an entity has a picture and uses the appropriate component** - no configuration needed!
+
+## How It Works
+
+### Automatic Detection
+
+When Home Assistant provides an `entity_picture` attribute for an entity, the system automatically:
+1. Extracts the picture URL from the entity attributes
+2. Sets the slot type to `homeassistantimage` instead of `homeassistant`
+3. Displays the entity with its picture using the `HomeAssistantImageEntity` component
+
+**This means person entities, media players with album art, and other entities with pictures "just work" automatically!**
 
 ## How It Works
 
@@ -24,9 +35,9 @@ The component displays the entity picture when available:
 
 ## Usage Examples
 
-### In Layout Configuration
+### Automatic Usage (Recommended)
 
-Use with Home Assistant entities that have pictures (e.g., person entities):
+Simply add any entity with a picture to your layout configuration:
 
 ```yaml
 Layouts:
@@ -34,7 +45,16 @@ Layouts:
     Items:
       - Entities: ["person.john_doe"]
         Format: "{0}"
+      - Entities: ["media_player.living_room"]
+        Format: "{0}"
 ```
+
+The system will automatically:
+- Display person.john_doe with their profile picture
+- Display media_player.living_room with album art when playing
+- Fall back to standard display when no picture is available
+
+**No special configuration required!**
 
 ### In QML
 
@@ -99,14 +119,26 @@ Each person entity will display their profile picture alongside their name and c
 
 ## Implementation Details
 
-### Signal Flow
+### Signal Flow (Auto-Detection)
 
 1. Home Assistant sends state update with `attributes.entity_picture`
 2. `EntityManager._apply_state_updates()` extracts the picture URL
 3. `EntityData.entityPicture` property is updated
-4. `entityPictureChanged` signal is emitted
-5. QML `Image` component automatically updates its `source` binding
-6. Image loads asynchronously and displays when ready
+4. When building slots, `_slot_from_entity()` checks if picture exists
+5. Slot type is set to `homeassistantimage` (if picture) or `homeassistant` (if no picture)
+6. `SlotItem.qml` shows the appropriate component based on slot type
+7. QML `Image` component automatically updates its `source` binding
+8. Image loads asynchronously and displays when ready
+
+### Dynamic Updates
+
+The slot type dynamically changes based on the entity's current state:
+- **Media player starts playing** → Picture appears (album art)
+- **Media player stops** → Picture may disappear (depending on HA configuration)
+- **Person entity picture updated** → New picture automatically loads
+- **Entity picture removed** → Reverts to standard text-only display
+
+No restarts or configuration changes needed!
 
 ### Performance
 

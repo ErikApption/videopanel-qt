@@ -138,6 +138,7 @@ class EntityGroupData(QObject):
         self._entity_list = []  # type: List[EntityData]
         self._entity_index = 0
         self._format_str = format_str
+        self._title_override = None  # type: Optional[str]
         global Group_ID_Counter
         self._group_id = Group_ID_Counter
         Group_ID_Counter += 1
@@ -450,9 +451,14 @@ class EntityManager(QObject):
                 device_class = attrs.get("device_class")
                 friendly_name = attrs.get("friendly_name")
 
-                # Update title from friendly name if sensible
-                if friendly_name:
+                # Update title from friendly name if sensible, UNLESS there's a title override
+                # Check if this group has a title override set
+                if group._title_override is None and friendly_name:
+                    # No override, use friendly name from HA
                     entity.entityTitle = str(friendly_name)
+                elif group._title_override is not None:
+                    # Override exists, use it (even if empty string to hide title)
+                    entity.entityTitle = group._title_override
 
                 # Update icon from attributes
                 icon = attrs.get("icon", "")
@@ -601,9 +607,14 @@ class EntityManager(QObject):
                 device_class = attrs.get("device_class")
                 friendly_name = attrs.get("friendly_name")
 
-                # Update title from friendly name if sensible
-                if friendly_name:
+                # Update title from friendly name if sensible, UNLESS there's a title override
+                # Check if this group has a title override set
+                if group._title_override is None and friendly_name:
+                    # No override, use friendly name from HA
                     entity.entityTitle = str(friendly_name)
+                elif group._title_override is not None:
+                    # Override exists, use it (even if empty string to hide title)
+                    entity.entityTitle = group._title_override
 
                 # Update icon from attributes
                 icon = attrs.get("icon", "")
@@ -791,11 +802,21 @@ class EntityManager(QObject):
                 if item.entities:
                     entities = item.entities or []
                     format_str = item.format or "{0}"
+                    title_override = item.title  # Get title override from config (can be None or empty string)
                     group = self.add_group(position=position, format_str=format_str)
+                    
+                    # Store the title override in the group for later use
+                    group._title_override = title_override
+                    
                     for entity_id in entities:
-                        # Create a temporary display title from base entity ID (ignore attribute part if provided)
-                        base_eid, _ = self._split_entity_and_attribute(entity_id)
-                        title = base_eid.replace("sensor.", "").replace("binary_sensor.", "").replace("_", " ").title()
+                        # Use title override if provided, otherwise create default from entity ID
+                        if title_override is not None:
+                            # Use the override (can be empty string to hide title)
+                            title = title_override
+                        else:
+                            # Create a temporary display title from base entity ID (ignore attribute part if provided)
+                            base_eid, _ = self._split_entity_and_attribute(entity_id)
+                            title = base_eid.replace("sensor.", "").replace("binary_sensor.", "").replace("_", " ").title()
                         
                         # Add the entity
                         group.add_entity(

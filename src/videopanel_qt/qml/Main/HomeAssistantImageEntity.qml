@@ -25,7 +25,7 @@ Rectangle {
     property bool valueBold: true
     property string titleAlignment: "left"  // "left", "center", "right"
     property string valueAlignment: "right" // "left", "center", "right"
-    property real spacing: 5
+    property real spacing: 10
     property real padding: 12
     property real imageSize: 64  // Size of the entity picture
     
@@ -113,15 +113,11 @@ Rectangle {
                 font.family: Theme.family
                 font.variableAxes: titleBold ? Theme.fontVariableAxesBold : Theme.fontVariableAxes
                 
+                visible: entityTitle !== ""
                 Layout.fillWidth: true
-                horizontalAlignment: {
-                    switch(titleAlignment) {
-                        case "center": return Text.AlignHCenter
-                        case "right": return Text.AlignRight
-                        default: return Text.AlignLeft
-                    }
-                }
-                
+                Layout.preferredHeight: visible ? implicitHeight : 0
+                horizontalAlignment: Text.AlignLeft
+                   
                 wrapMode: Text.WordWrap
                 elide: Text.ElideRight
             }
@@ -137,13 +133,7 @@ Rectangle {
                 font.variableAxes: valueBold ? Theme.fontVariableAxesBold : Theme.fontVariableAxes
                 
                 Layout.fillWidth: true
-                horizontalAlignment: {
-                    switch(valueAlignment) {
-                        case "center": return Text.AlignHCenter
-                        case "left": return Text.AlignLeft
-                        default: return Text.AlignRight
-                    }
-                }
+                horizontalAlignment: Text.AlignLeft
                 
                 wrapMode: Text.WordWrap
                 elide: Text.ElideRight

@@ -118,7 +118,9 @@ Rectangle {
                 font.family: Theme.family
                 font.variableAxes: titleBold ? Theme.fontVariableAxesBold : Theme.fontVariableAxes
                 
+                visible: entityTitle !== ""
                 Layout.fillWidth: true
+                Layout.preferredHeight: visible ? implicitHeight : 0
                 horizontalAlignment: {
                     switch(titleAlignment) {
                         case "center": return Text.AlignHCenter

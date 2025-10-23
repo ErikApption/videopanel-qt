@@ -71,6 +71,7 @@ ColumnLayout {
         font.pixelSize: Theme.titleSize
         font.bold: true
         font.variableAxes: Theme.fontVariableAxesBold
+        wrapMode: Text.WordWrap
         Layout.fillWidth: true
         horizontalAlignment: {
             switch (alignment) {

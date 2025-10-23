@@ -9,8 +9,10 @@ Layouts:
     Items:
       - Entities: ["sensor.min_temperature_24hrs"]
         Format: "{0:0.0} {0:unit}"
+        # Title: "Custom Title"  # Optional: Override the title text
       - Entities: ["binary_sensor.garage_door_opening"]
         Format: "{0}"
+        # Title: ""  # Optional: Empty string to hide the title completely
       - Entities: ["sensor.uv_level"]
         Format: "{0}"
   
@@ -41,7 +43,7 @@ Layouts:
         Format: "{0:0.0} {0:unit}"
   
   - Position: "TopCenter"
-    TextSize: 3
     Items:
       - Entities: ["media_player.kitchen_mpd.attribute.media_title"]
+        Title: ""
         

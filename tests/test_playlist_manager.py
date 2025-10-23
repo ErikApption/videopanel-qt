@@ -493,9 +493,7 @@ class TestPlaylistManager:
         
         with pytest.raises(Exception, match="Invalid YAML"):
             await playlist_manager.generate_schedule_from_file(str(playlist_file))
-    
-    @pytest.mark.asyncio
-    
+       
     def test_get_current_playlist_items_none(self, playlist_manager):
         """Test get_current_playlist_items when no current playlist."""
         result = playlist_manager.get_current_playlist_items()

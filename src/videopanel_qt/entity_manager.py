@@ -203,6 +203,91 @@ class EntityGroupData(QObject):
             if e.entityId == entity_id:
                 return e
         return None
+    
+    def format_entity_value(self, entity_index: int, raw_value: Any, attributes: Dict[str, Any]) -> str:
+        """
+        Apply the group's format string to format an entity value.
+        
+        Args:
+            entity_index: The index of the entity within the group (0-based)
+            raw_value: The raw state value
+            attributes: The entity's attributes dict
+            
+        Returns:
+            Formatted string, or empty string if formatting should be skipped
+        """
+        if not self._format_str or self._format_str == "{0}":
+            # No custom formatting, return empty to use default display logic
+            return ""
+        
+        try:
+            # Create a custom format object that supports {0:unit} syntax
+            class EntityFormatter:
+                def __init__(self, value, attrs):
+                    self.value = value
+                    self.attrs = attrs
+                
+                def __format__(self, format_spec):
+                    # Handle special attribute accessors like "unit"
+                    if format_spec == "unit":
+                        return str(self.attrs.get("unit_of_measurement", ""))
+                    elif format_spec and not any(c in format_spec for c in "0123456789.:<"):
+                        # Attribute name (no digits, dots, or format chars)
+                        return str(self.attrs.get(format_spec, ""))
+                    elif format_spec:
+                        # Standard Python format spec (numbers, dates, etc.)
+                        # Check if it's a numeric format (contains digits or '.')
+                        if any(c in format_spec for c in "0123456789.eEfFgG%"):
+                            # Try to parse as number for numeric formatting
+                            try:
+                                num_value = float(self.value)
+                                return format(num_value, format_spec)
+                            except (ValueError, TypeError):
+                                return str(self.value) if self.value is not None else ""
+                        elif ":" in format_spec or any(c in format_spec for c in "hHmMsStTyYdD"):
+                            # Looks like datetime formatting
+                            try:
+                                from datetime import datetime
+                                if isinstance(self.value, str):
+                                    # Try ISO format first
+                                    try:
+                                        dt = datetime.fromisoformat(self.value.replace('Z', '+00:00'))
+                                    except:
+                                        # Try other common formats
+                                        try:
+                                            dt = datetime.strptime(self.value, "%Y-%m-%d %H:%M:%S")
+                                        except:
+                                            # Try without time
+                                            dt = datetime.strptime(self.value, "%Y-%m-%d")
+                                    
+                                    # Convert Python datetime format spec to strftime
+                                    # Simple mapping for common cases
+                                    format_map = {
+                                        "hh:mm tt": "%I:%M %p",
+                                        "HH:mm": "%H:%M",
+                                        "yyyy-MM-dd": "%Y-%m-%d",
+                                    }
+                                    strftime_format = format_map.get(format_spec, format_spec)
+                                    return dt.strftime(strftime_format)
+                            except Exception as e:
+                                self.attrs.get('_logger', logging.getLogger(__name__)).debug(f"Datetime parsing failed: {e}")
+                                pass
+                    return str(self.value) if self.value is not None else ""
+                
+                def __str__(self):
+                    return str(self.value) if self.value is not None else ""
+            
+            # For now, only support formatting the current entity (index-based would need all entities)
+            if entity_index == 0:
+                formatter = EntityFormatter(raw_value, attributes)
+                return self._format_str.format(formatter)
+            
+            # Fallback for multi-entity groups (would need more context)
+            return str(raw_value) if raw_value is not None else ""
+            
+        except Exception as e:
+            self.logger.warning(f"Error applying format string '{self._format_str}': {e}")
+            return str(raw_value) if raw_value is not None else ""
 
 class EntityManager(QObject):
     """Manages Home Assistant entities for dynamic creation in QML"""
@@ -481,6 +566,7 @@ class EntityManager(QObject):
 
                 # Compose display value (supports attribute path like sun.sun.attribute.next_setting)
                 display_value: str
+                raw_value: Any
                 if attr_path:
                     value = attrs
                     for key in attr_path:
@@ -489,17 +575,24 @@ class EntityManager(QObject):
                         else:
                             value = None
                             break
+                    raw_value = value
                     display_value = "" if value is None else str(value)
                 else:
                     # Handle device class specific display values
                     if device_class == "opening" and str(state).lower() in ("on", "off"):
                         # For opening sensors (doors/windows), map on/off to open/closed
+                        raw_value = state
                         display_value = "Open" if str(state).lower() == "on" else "Closed"
                     else:
+                        raw_value = state
                         display_value = str(state)
                         if unit and state not in ("on", "off", "unknown", "unavailable"):
                             display_value = f"{state} {unit}"
-                entity.entityValue = display_value
+                
+                # Apply format string if configured
+                entity_index = group._entity_list.index(entity)
+                formatted_value = group.format_entity_value(entity_index, raw_value, attrs)
+                entity.entityValue = formatted_value if formatted_value else display_value
 
                 # Apply centralized color logic
                 entity.valueColor = self._determine_value_color(
@@ -637,6 +730,7 @@ class EntityManager(QObject):
 
                 # Compose display value (supports attribute path like sun.sun.attribute.next_setting)
                 display_value: str
+                raw_value: Any
                 if attr_path:
                     value = attrs
                     for key in attr_path:
@@ -645,17 +739,24 @@ class EntityManager(QObject):
                         else:
                             value = None
                             break
+                    raw_value = value
                     display_value = "" if value is None else str(value)
                 else:
                     # Handle device class specific display values
                     if device_class == "opening" and str(state).lower() in ("on", "off"):
                         # For opening sensors (doors/windows), map on/off to open/closed
+                        raw_value = state
                         display_value = "Open" if str(state).lower() == "on" else "Closed"
                     else:
+                        raw_value = state
                         display_value = str(state)
                         if unit and state not in ("on", "off", "unknown", "unavailable"):
                             display_value = f"{state} {unit}"
-                entity.entityValue = display_value
+                
+                # Apply format string if configured
+                entity_index = group._entity_list.index(entity)
+                formatted_value = group.format_entity_value(entity_index, raw_value, attrs)
+                entity.entityValue = formatted_value if formatted_value else display_value
 
                 # Apply centralized color logic
                 entity.valueColor = self._determine_value_color(
@@ -801,6 +902,7 @@ class EntityManager(QObject):
             for item in items:
                 if item.entities:
                     entities = item.entities or []
+                    # Get format from item level only
                     format_str = item.format or "{0}"
                     title_override = item.title  # Get title override from config (can be None or empty string)
                     group = self.add_group(position=position, format_str=format_str)

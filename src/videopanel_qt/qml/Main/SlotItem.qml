@@ -75,6 +75,54 @@ Item {
         valueColor: _obj ? _obj.valueColor : Theme.valueDefault
     }
 
+    // Home Assistant entity view with image support
+    HomeAssistantImageEntity {
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.topMargin: parent.height * root.verticalMarginRatio
+        anchors.bottomMargin: parent.height * root.verticalMarginRatio
+        // Fill the full cell width; alignment is handled by inner text
+        anchors.left: parent.left
+        anchors.right: parent.right
+        visible: getSlot() && getSlot().type === "homeassistantimage"
+        // Make inner text alignment match slot alignment
+        titleAlignment: root.effectiveAlignment
+        valueAlignment: root.effectiveAlignment
+        
+        // Get the entity object once and bind to its properties
+        property var _obj: {
+            const s = getSlot();
+            const id = s && s.props ? s.props.entityId : "";
+            return (entityManager && id) ? entityManager.getEntityObject(String(id)) : null;
+        }
+        
+        entityId: {
+            const s = getSlot();
+            return String(s && s.props ? s.props.entityId : "");
+        }
+        
+        // Bind directly to the entity object's properties for reactive updates
+        entityTitle: _obj ? _obj.entityTitle : (function(){
+            const s = getSlot();
+            return s && s.props && s.props.entityTitle ? String(s.props.entityTitle) : "";
+        })()
+        
+        entityValue: _obj ? _obj.entityValue : (function(){
+            const s = getSlot();
+            return s && s.props && s.props.entityValue ? String(s.props.entityValue) : "";
+        })()
+        
+        entityIcon: _obj ? _obj.entityIcon : ""
+        entityPicture: _obj ? _obj.entityPicture : ""
+        valueColor: _obj ? _obj.valueColor : Theme.valueDefault
+        
+        // Optional custom image size from slot props
+        imageSize: {
+            const s = getSlot();
+            return s && s.props && s.props.imageSize ? Number(s.props.imageSize) : 64;
+        }
+    }
+
     // Optional debug overlay showing binding info
     Rectangle {
         anchors.fill: parent

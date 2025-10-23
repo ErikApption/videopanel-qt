@@ -38,9 +38,10 @@ class EntityData(QObject):
     entityIconChanged = Signal()
     valueColorChanged = Signal()
     backgroundColorChanged = Signal()
+    entityPictureChanged = Signal()
     
     def __init__(self, entity_id="", entity_title="", entity_value="", entity_icon="", 
-                 value_color="", background_color="", parent=None):
+                 value_color="", background_color="", entity_picture="", parent=None):
         super().__init__(parent)
         self._entity_id = entity_id
         self._entity_title = entity_title
@@ -48,6 +49,7 @@ class EntityData(QObject):
         self._entity_icon = entity_icon
         self._value_color = value_color
         self._background_color = background_color
+        self._entity_picture = entity_picture
     
     def _set_property(self, attr_name, value, signal):
         """Helper method to set property with change notification"""
@@ -112,6 +114,14 @@ class EntityData(QObject):
     @backgroundColor.setter
     def backgroundColor(self, value):
         self._set_property('_background_color', value, self.backgroundColorChanged)
+    
+    @Property(str, notify=entityPictureChanged)
+    def entityPicture(self):
+        return str(self._entity_picture) if self._entity_picture is not None else ""
+    
+    @entityPicture.setter
+    def entityPicture(self, value):
+        self._set_property('_entity_picture', value, self.entityPictureChanged)
 
 
 class EntityGroupData(QObject):
@@ -448,6 +458,11 @@ class EntityManager(QObject):
                 icon = attrs.get("icon", "")
                 if icon:
                     entity.entityIcon = str(icon)
+                
+                # Update entity picture from attributes
+                entity_picture = attrs.get("entity_picture", "")
+                if entity_picture:
+                    entity.entityPicture = str(entity_picture)
 
                 # Compose display value (supports attribute path like sun.sun.attribute.next_setting)
                 display_value: str
@@ -585,6 +600,11 @@ class EntityManager(QObject):
                 icon = attrs.get("icon", "")
                 if icon:
                     entity.entityIcon = str(icon)
+                
+                # Update entity picture from attributes
+                entity_picture = attrs.get("entity_picture", "")
+                if entity_picture:
+                    entity.entityPicture = str(entity_picture)
 
                 # Compose display value (supports attribute path like sun.sun.attribute.next_setting)
                 display_value: str

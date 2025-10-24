@@ -118,6 +118,12 @@ class MediaEventHandler:
             for i, item in enumerate(items):
                 print(f"[DEBUG]   {i+1}. {item.get_title()}")
         
+        # Stop the current video when playlist changes
+        if self.media_player:
+            self.media_player.stop()
+            if self.debug_mode:
+                print(f"[DEBUG] Stopped current video due to playlist change")
+        
         # Load the first video if available
         if items and self.media_player:
             self.load_video_item(items[0])

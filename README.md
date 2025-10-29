@@ -44,6 +44,8 @@ A Qt-based video panel application built with PySide6.
 
 ```bash
 # Qt6 multimedia and related packages
+
+sudo apt install build-essential cmake meson ninja-build
 sudo apt install qt6-multimedia-dev libqt6multimedia6 libqt6multimediawidgets6 qml6-module-qtmultimedia gstreamer1.0-qt6 libxcb-cursor0 qt6-wayland
 
 # GStreamer Qt6 integration
@@ -57,6 +59,8 @@ sudo apt install gstreamer1.0-plugins-base gstreamer1.0-plugins-ugly gstreamer1.
 
 # Qt6 base packages (if not already installed)
 sudo apt install qt6-base-dev libqt6core6 libqt6gui6 libqt6widgets6
+
+sudo apt install python3-dev python3-dbus libdbus-1-dev libdbus-glib-1-dev
 ```
 
 ## Running the Application

@@ -268,28 +268,41 @@ class EntityGroupData(QObject):
                         elif ":" in format_spec or any(c in format_spec for c in "hHmMsStTyYdD"):
                             # Looks like datetime formatting
                             try:
-                                from datetime import datetime
+                                from datetime import datetime, timezone
                                 if isinstance(self.value, str):
+                                    dt = None
                                     # Try ISO format first
                                     try:
                                         dt = datetime.fromisoformat(self.value.replace('Z', '+00:00'))
-                                    except:
+                                    except ValueError:
                                         # Try other common formats
                                         try:
                                             dt = datetime.strptime(self.value, "%Y-%m-%d %H:%M:%S")
-                                        except:
+                                        except ValueError:
                                             # Try without time
-                                            dt = datetime.strptime(self.value, "%Y-%m-%d")
+                                            try:
+                                                dt = datetime.strptime(self.value, "%Y-%m-%d")
+                                            except ValueError:
+                                                pass # dt remains None
                                     
-                                    # Convert Python datetime format spec to strftime
-                                    # Simple mapping for common cases
-                                    format_map = {
-                                        "hh:mm tt": "%I:%M %p",
-                                        "HH:mm": "%H:%M",
-                                        "yyyy-MM-dd": "%Y-%m-%d",
-                                    }
-                                    strftime_format = format_map.get(format_spec, format_spec)
-                                    return dt.strftime(strftime_format)
+                                    if dt:
+                                        # If naive, assume UTC
+                                        if dt.tzinfo is None:
+                                            dt = dt.replace(tzinfo=timezone.utc)
+                                        
+                                        # Convert to local timezone
+                                        dt = dt.astimezone()
+
+                                        # Convert Python datetime format spec to strftime
+                                        # Simple mapping for common cases
+                                        format_map = {
+                                            "hh:mm tt": "%I:%M %p",
+                                            "HH:mm": "%H:%M",
+                                            "yyyy-MM-dd": "%Y-%m-%d",
+                                        }
+                                        strftime_format = format_map.get(format_spec, format_spec)
+                                        return dt.strftime(strftime_format)
+
                             except Exception as e:
                                 self.attrs.get('_logger', logging.getLogger(__name__)).debug(f"Datetime parsing failed: {e}")
                                 pass
@@ -346,28 +359,40 @@ class EntityGroupData(QObject):
                         elif ":" in format_spec or any(c in format_spec for c in "hHmMsStTyYdD"):
                             # Looks like datetime formatting
                             try:
-                                from datetime import datetime
+                                from datetime import datetime, timezone
                                 if isinstance(self.value, str):
+                                    dt = None
                                     # Try ISO format first
                                     try:
                                         dt = datetime.fromisoformat(self.value.replace('Z', '+00:00'))
-                                    except:
+                                    except ValueError:
                                         # Try other common formats
                                         try:
                                             dt = datetime.strptime(self.value, "%Y-%m-%d %H:%M:%S")
-                                        except:
+                                        except ValueError:
                                             # Try without time
-                                            dt = datetime.strptime(self.value, "%Y-%m-%d")
+                                            try:
+                                                dt = datetime.strptime(self.value, "%Y-%m-%d")
+                                            except ValueError:
+                                                pass # dt remains None
                                     
-                                    # Convert Python datetime format spec to strftime
-                                    # Simple mapping for common cases
-                                    format_map = {
-                                        "hh:mm tt": "%I:%M %p",
-                                        "HH:mm": "%H:%M",
-                                        "yyyy-MM-dd": "%Y-%m-%d",
-                                    }
-                                    strftime_format = format_map.get(format_spec, format_spec)
-                                    return dt.strftime(strftime_format)
+                                    if dt:
+                                        # If naive, assume UTC
+                                        if dt.tzinfo is None:
+                                            dt = dt.replace(tzinfo=timezone.utc)
+                                        
+                                        # Convert to local timezone
+                                        dt = dt.astimezone()
+
+                                        # Convert Python datetime format spec to strftime
+                                        # Simple mapping for common cases
+                                        format_map = {
+                                            "hh:mm tt": "%I:%M %p",
+                                            "HH:mm": "%H:%M",
+                                            "yyyy-MM-dd": "%Y-%m-%d",
+                                        }
+                                        strftime_format = format_map.get(format_spec, format_spec)
+                                        return dt.strftime(strftime_format)
                             except Exception as e:
                                 self.attrs.get('_logger', logging.getLogger(__name__)).debug(f"Datetime parsing failed: {e}")
                                 pass

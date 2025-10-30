@@ -1192,8 +1192,18 @@ class EntityManager(QObject):
         
         self.logger.debug(f"_slot_from_entity: id={entity_id} title='{entity_title}' value='{entity_value}'")
         
-        # Check if entity has a picture - if so, use the image variant
-        slot_type = 'homeassistantimage' if entity_picture else 'homeassistant'
+        # Determine slot type based on entity attributes
+        # Priority: 1. Media content type (music), 2. Has picture, 3. Default
+        slot_type = 'homeassistant'
+        
+        # Check if entity has media_content_type attribute set to 'music'
+        entity_attributes = getattr(cur, '_attributes', {})
+        media_content_type = entity_attributes.get('media_content_type', '')
+        
+        if media_content_type == 'music':
+            slot_type = 'homeassistantmedia'
+        elif entity_picture:
+            slot_type = 'homeassistantimage'
         
         return {
             'type': slot_type,

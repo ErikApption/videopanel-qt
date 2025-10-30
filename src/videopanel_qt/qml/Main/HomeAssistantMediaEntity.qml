@@ -1,0 +1,272 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import Qt5Compat.GraphicalEffects
+import Main 1.0
+
+Rectangle {
+    id: entityContainer
+    
+    // Public properties for the component
+    property string entityId: ""  // Home Assistant entity ID
+    property string entityTitle: "..."
+    property string entityValue: "..."
+    property string entityIcon: ""  // Home Assistant icon (e.g., "mdi:music")
+    property string entityPicture: ""  // Home Assistant entity_picture URL (album art)
+    property color backgroundColor: Theme.overlayBackground
+    property color titleColor: Theme.textPrimary
+    property color channelColor: "#FFFFFF"  // White for channel
+    property color artistColor: "#FF5555"  // Red for artist
+    property color songColor: Theme.valueDefault  // Default value color for song
+    property color borderColor: Theme.border
+    property real borderWidth: 1
+    property real cornerRadius: 8
+    property real titleFontSize: Theme.titleSize
+    property real channelFontSize: Theme.valueSize * 0.9
+    property real artistFontSize: Theme.valueSize * 0.9
+    property real songFontSize: Theme.valueSize * 0.9
+    property bool titleBold: false
+    property bool channelBold: true
+    property bool artistBold: false
+    property bool songBold: false
+    property real spacing: 0
+    property real padding: 12
+    
+    // Parsed media components
+    property string parsedChannel: ""
+    property string parsedArtist: ""
+    property string parsedSong: ""
+    
+    // Size properties
+    implicitHeight: calculateHeight()
+    
+    // Visual styling
+    color: backgroundColor
+    border.color: borderColor
+    border.width: borderWidth
+    radius: cornerRadius
+    
+    // React to Python-driven updates via bound properties
+    onEntityValueChanged: parseMediaValue()
+    
+    Component.onCompleted: parseMediaValue()
+    
+    // Calculate height based on visible elements
+    function calculateHeight() {
+        var height = padding * 2;
+        if (titleText.visible) height += titleText.implicitHeight + spacing;
+        if (channelText.visible) height += channelText.implicitHeight + spacing;
+        if (artistText.visible) height += artistText.implicitHeight + spacing;
+        if (songText.visible) height += songText.implicitHeight;            
+        var imageSize = 64;
+        if (entityImage.visible) imageSize = entityImage.implicitHeight;
+        return Math.max(height, imageSize + padding * 2);
+    }
+    
+    // Parse media value in format: <channel>: <artist> - <song>
+    // Also handles variations like just "<artist> - <song>" or plain text
+    function parseMediaValue() {
+        parsedChannel = "";
+        parsedArtist = "";
+        parsedSong = "";
+        
+        if (!entityValue || entityValue === "..." || entityValue === "") {
+            return;
+        }
+        
+        var value = entityValue;
+        
+        // Check for channel format: "Channel: rest"
+        var colonIndex = value.indexOf(": ");
+        if (colonIndex > 0) {
+            parsedChannel = value.substring(0, colonIndex).trim();
+            value = value.substring(colonIndex + 2).trim();
+        }
+        
+        // Check for artist - song format
+        var dashIndex = value.indexOf(" - ");
+        if (dashIndex > 0) {
+            parsedArtist = value.substring(0, dashIndex).trim();
+            parsedSong = value.substring(dashIndex + 3).trim();
+        } else {
+            // No dash found, treat entire remaining value as song
+            parsedSong = value.trim();
+        }
+    }
+    
+    // Layout for image and text content
+    RowLayout {
+        anchors.fill: parent
+        anchors.margins: padding
+        spacing: 8
+        
+        // Entity picture image (album art, if available)
+        Image {
+            id: entityImage
+            visible: entityPicture !== ""
+            source: entityPicture
+            fillMode: Image.PreserveAspectFit
+            asynchronous: true
+            
+            Layout.preferredWidth: visible ? entityContainer.height * 0.8 : 0
+            Layout.preferredHeight: visible ? entityContainer.height * 0.8 : 0
+            Layout.alignment: Qt.AlignVCenter
+            
+            // Clip to rounded corners
+            layer.enabled: cornerRadius > 0
+            layer.effect: OpacityMask {
+                maskSource: Item {
+                    width: entityImage.width
+                    height: entityImage.height
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: cornerRadius
+                    }
+                }
+            }
+            
+            // Handle loading errors gracefully
+            onStatusChanged: {
+                if (status === Image.Error) {
+                    console.warn("Failed to load entity picture:", entityPicture)
+                }
+            }
+        }
+       
+        // Title and media info column
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.alignment: Qt.AlignVCenter
+            spacing: entityContainer.spacing
+            
+            // Title text (optional, e.g., "Now Playing")
+            Text {
+                id: titleText
+                text: entityTitle
+                color: titleColor
+                font.pixelSize: titleFontSize
+                font.bold: titleBold
+                font.family: Theme.family
+                font.variableAxes: titleBold ? Theme.fontVariableAxesBold : Theme.fontVariableAxes
+                
+                visible: entityTitle !== "" && entityTitle !== "..."
+                Layout.fillWidth: true
+                Layout.preferredHeight: visible ? implicitHeight : 0
+                horizontalAlignment: Text.AlignLeft
+                   
+                wrapMode: Text.WordWrap
+                elide: Text.ElideRight
+            }
+            
+            // Channel text
+            Text {
+                id: channelText
+                text: parsedChannel
+                color: channelColor
+                font.pixelSize: channelFontSize
+                font.bold: channelBold
+                font.family: Theme.family
+                font.variableAxes: channelBold ? Theme.fontVariableAxesBold : Theme.fontVariableAxes
+                
+                visible: parsedChannel !== ""
+                Layout.fillWidth: true
+                Layout.preferredHeight: visible ? implicitHeight : 0
+                horizontalAlignment: Text.AlignLeft
+                
+                wrapMode: Text.WordWrap
+                elide: Text.ElideRight
+            }
+            
+            // Artist text
+            Text {
+                id: artistText
+                text: parsedArtist
+                color: artistColor
+                font.pixelSize: artistFontSize
+                font.bold: artistBold
+                font.family: Theme.family
+                font.variableAxes: artistBold ? Theme.fontVariableAxesBold : Theme.fontVariableAxes
+                
+                visible: parsedArtist !== ""
+                Layout.fillWidth: true
+                Layout.preferredHeight: visible ? implicitHeight : 0
+                horizontalAlignment: Text.AlignLeft
+                
+                wrapMode: Text.WordWrap
+                elide: Text.ElideRight
+            }
+            
+            // Song text
+            Text {
+                id: songText
+                text: parsedSong
+                color: songColor
+                font.pixelSize: songFontSize
+                font.bold: songBold
+                font.family: Theme.family
+                font.variableAxes: songBold ? Theme.fontVariableAxesBold : Theme.fontVariableAxes
+                
+                visible: parsedSong !== ""
+                Layout.fillWidth: true
+                Layout.preferredHeight: visible ? implicitHeight : 0
+                horizontalAlignment: Text.AlignLeft
+                
+                wrapMode: Text.WordWrap
+                elide: Text.ElideRight
+            }
+            
+            // Spacer to push content to top when no title
+            Item {
+                Layout.fillHeight: true
+                visible: !titleText.visible
+            }
+        }
+    }
+    
+    // Smooth opacity transitions
+    Behavior on opacity {
+        NumberAnimation {
+            duration: 150
+            easing.type: Easing.OutQuad
+        }
+    }
+    
+    // Smooth color transitions
+    Behavior on channelColor {
+        ColorAnimation {
+            duration: 300
+            easing.type: Easing.OutQuad
+        }
+    }
+    
+    Behavior on artistColor {
+        ColorAnimation {
+            duration: 300
+            easing.type: Easing.OutQuad
+        }
+    }
+    
+    Behavior on songColor {
+        ColorAnimation {
+            duration: 300
+            easing.type: Easing.OutQuad
+        }
+    }
+    
+    // Function to update entity data (can be called from Python or other QML)
+    function updateEntity(title, value) {
+        entityTitle = title || entityTitle
+        entityValue = value || entityValue
+    }
+    
+    // Function to set custom styling
+    function setStyle(titleColor, channelColor, artistColor, songColor, bgColor, borderColor) {
+        if (titleColor !== undefined) entityContainer.titleColor = titleColor
+        if (channelColor !== undefined) entityContainer.channelColor = channelColor
+        if (artistColor !== undefined) entityContainer.artistColor = artistColor
+        if (songColor !== undefined) entityContainer.songColor = songColor
+        if (bgColor !== undefined) entityContainer.backgroundColor = bgColor
+        if (borderColor !== undefined) entityContainer.borderColor = borderColor
+    }
+}

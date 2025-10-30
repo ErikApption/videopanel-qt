@@ -187,6 +187,64 @@ Item {
         }
     }
 
+    // Home Assistant media entity view (for music/media with formatted display)
+    HomeAssistantMediaEntity {
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.topMargin: parent.height * root.verticalMarginRatio
+        anchors.bottomMargin: parent.height * root.verticalMarginRatio
+        // Fill the full cell width; alignment is handled by inner text
+        anchors.left: parent.left
+        anchors.right: parent.right
+        visible: getSlot() && getSlot().type === "homeassistantmedia"
+        
+        // Pass debug flag to child component
+        property bool debug: root.debug
+        
+        // Get the entity object once and bind to its properties
+        property var _obj: {
+            const s = getSlot();
+            const id = s && s.props ? s.props.entityId : "";
+            return (entityManager && id) ? entityManager.getEntityObject(String(id)) : null;
+        }
+        
+        entityId: {
+            const s = getSlot();
+            return String(s && s.props ? s.props.entityId : "");
+        }
+        
+        // Bind directly to the entity object's properties for reactive updates
+        entityTitle: _obj ? _obj.entityTitle : (function(){
+            const s = getSlot();
+            return s && s.props && s.props.entityTitle ? String(s.props.entityTitle) : "";
+        })()
+        
+        entityValue: _obj ? _obj.entityValue : (function(){
+            const s = getSlot();
+            return s && s.props && s.props.entityValue ? String(s.props.entityValue) : "";
+        })()
+        
+        entityIcon: _obj ? _obj.entityIcon : ""
+        entityPicture: _obj ? _obj.entityPicture : ""
+        
+        // Optional custom colors from slot props
+        channelColor: {
+            const s = getSlot();
+            return s && s.props && s.props.channelColor ? String(s.props.channelColor) : "#FFFFFF";
+        }
+        
+        artistColor: {
+            const s = getSlot();
+            return s && s.props && s.props.artistColor ? String(s.props.artistColor) : "#ffe2e2ff";
+        }
+        
+        songColor: {
+            const s = getSlot();
+            return s && s.props && s.props.songColor ? String(s.props.songColor) : Theme.valueDefault;
+        }
+    
+    }
+
     // Optional debug overlay showing binding info
     Rectangle {
         anchors.fill: parent

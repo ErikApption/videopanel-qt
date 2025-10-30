@@ -85,6 +85,33 @@ poetry run python src/videopanel_qt/main.py
    python src/videopanel_qt/main.py
    ```
 
+## Features
+
+### Home Assistant Integration
+
+- **Real-time WebSocket Updates**: Live entity state updates from Home Assistant
+- **Multiple Entity Types**: Support for sensors, binary sensors, media players, and more
+- **Smart Auto-Detection**: Automatically selects the best display component based on entity attributes
+
+### Media Player Display
+
+The application automatically detects music playback and provides enhanced formatting:
+
+- **Auto-Detection**: When `media_content_type: music` is detected, the media entity component is used
+- **Smart Parsing**: Formats common media strings like `Channel: Artist - Song`
+- **Color-Coded Display**: Channel, artist, and song displayed in different colors
+- **Album Art**: Automatically shows album art from `entity_picture` attribute
+
+See [MEDIA_ENTITY_AUTODETECT.md](MEDIA_ENTITY_AUTODETECT.md) for details.
+
+### Playlist Management
+
+- **Time-Based Scheduling**: Schedule playlists based on time of day
+- **Sunrise/Sunset Support**: Use natural time references with offsets
+- **M3U Playlist Support**: Load external playlist files
+
+See [PLAYLIST_MANAGER_README.md](PLAYLIST_MANAGER_README.md) for details.
+
 ## Development
 
 ### Installing Development Dependencies

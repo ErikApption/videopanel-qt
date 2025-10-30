@@ -4,6 +4,7 @@ DateTimeStatus 1.0 DateTimeStatus.qml
 MediaPlayerStatus 1.0 MediaPlayerStatus.qml
 HomeAssistantEntity 1.0 HomeAssistantEntity.qml
 HomeAssistantImageEntity 1.0 HomeAssistantImageEntity.qml
+HomeAssistantMediaEntity 1.0 HomeAssistantMediaEntity.qml
 SlotItem 1.0 SlotItem.qml
 singleton IconMap 1.0 IconMap.qml
 singleton Theme 1.0 Theme.qml

@@ -227,12 +227,14 @@ Item {
         entityIcon: _obj ? _obj.entityIcon : ""
         entityPicture: _obj ? _obj.entityPicture : ""
         
-        // Optional custom colors from slot props
+        // Optional custom channel color from slot props
         channelColor: {
             const s = getSlot();
             return s && s.props && s.props.channelColor ? String(s.props.channelColor) : "#FFFFFF";
         }
         
+        // Artist and song colors are now automatically derived from entityPicture
+        // But can still be overridden via slot props if needed
         artistColor: {
             const s = getSlot();
             return s && s.props && s.props.artistColor ? String(s.props.artistColor) : "#ffe2e2ff";

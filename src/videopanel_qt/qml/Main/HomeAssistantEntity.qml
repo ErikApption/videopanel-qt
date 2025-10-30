@@ -36,20 +36,84 @@ Rectangle {
     border.width: borderWidth
     radius: cornerRadius
     
-    // React to Python-driven updates via bound properties
-    onEntityValueChanged: updateValueColor()
+    // Properties to hold the actual displayed values (delayed for animation)
+    property string _displayTitle: ""
+    property string _displayValue: ""
+    property string _displayIcon: ""
+    property color _displayValueColor: Theme.valueDefault
+    property bool _initialized: false
     
-    // Update value color based on entity state
-    function updateValueColor() {
-        if (entityValue === "ON" || entityValue === "on" || entityValue === "True") {
-            valueColor = "#FFC107"  // Yellow/amber for ON
-        } else if (entityValue === "OFF" || entityValue === "off" || entityValue === "False") {
-            valueColor = "#757575"  // Gray for OFF
-        } else if (entityValue === "Detected") {
-            valueColor = "#F44336"  // Red for motion detected
-        } else if (entityValue === "Clear") {
-            valueColor = "#4CAF50"  // Green for motion clear
+    // React to Python-driven updates via bound properties
+    onEntityValueChanged: {
+        if (_initialized && _displayValue !== "" && _displayValue !== entityValue) {
+            triggerFadeTransition()
+        } else if (!_initialized) {
+            _displayValue = entityValue
         }
+    }
+    
+    onEntityTitleChanged: {
+        if (_initialized && _displayTitle !== "" && _displayTitle !== entityTitle) {
+            triggerFadeTransition()
+        } else if (!_initialized) {
+            _displayTitle = entityTitle
+        }
+    }
+    
+    onEntityIconChanged: {
+        if (!_initialized) {
+            _displayIcon = entityIcon
+        }
+    }
+    
+    onValueColorChanged: {
+        _displayValueColor = valueColor
+    }
+    
+    // Fade transition when entity cycles
+    function triggerFadeTransition() {
+        if (!fadeOutAnimation.running) {
+            fadeOutAnimation.start()
+        }
+    }
+    
+    // Fade out, update content, then fade in
+    SequentialAnimation {
+        id: fadeOutAnimation
+        NumberAnimation {
+            target: entityContainer
+            property: "opacity"
+            to: 0.0
+            duration: 200
+            easing.type: Easing.InOutQuad
+        }
+        ScriptAction {
+            script: {
+                entityContainer._displayTitle = entityContainer.entityTitle
+                entityContainer._displayValue = entityContainer.entityValue
+                entityContainer._displayIcon = entityContainer.entityIcon
+                entityContainer._displayValueColor = entityContainer.valueColor
+            }
+        }
+        NumberAnimation {
+            target: entityContainer
+            property: "opacity"
+            to: 1.0
+            duration: 300
+            easing.type: Easing.InOutQuad
+        }
+    }
+    
+    // Initialize displayed values
+    Component.onCompleted: {
+        _displayTitle = entityTitle
+        _displayValue = entityValue
+        _displayIcon = entityIcon
+        // Use Qt.callLater to ensure valueColor binding has been evaluated
+        Qt.callLater(function() {
+            _displayValueColor = valueColor
+            _initialized = true
+        })
     }
     
     // Initial values should be provided by Python via bound properties
@@ -68,11 +132,11 @@ Rectangle {
             // Icon
             Text {
                 id: iconText
-                text: IconMap.getIcon(entityIcon)
-                color: Qt.lighter(valueColor == "" ? Theme.valueDefault : valueColor, 1.5)
+                text: IconMap.getIcon(_displayIcon)
+                color: Qt.lighter(_displayValueColor == "" ? Theme.valueDefault : _displayValueColor, 1.5)
                 font.family: IconMap.family
                 font.pixelSize: Math.max(titleFontSize, valueFontSize)
-                visible: entityIcon !== "" && entityIcon !== null
+                visible: _displayIcon !== "" && _displayIcon !== null
                 Layout.preferredWidth: visible ? implicitWidth : 0
                 Layout.preferredHeight: visible ? implicitHeight : 0
                 Layout.fillWidth: true
@@ -89,14 +153,14 @@ Rectangle {
             // Title text
             Text {
                 id: titleText
-                text: entityTitle
+                text: _displayTitle
                 color: titleColor
                 font.pixelSize: titleFontSize
                 font.bold: titleBold
                 font.family: Theme.family
                 font.variableAxes: titleBold ? Theme.fontVariableAxesBold : Theme.fontVariableAxes
                 
-                visible: entityTitle !== ""
+                visible: _displayTitle !== ""
                 Layout.fillWidth: true
                 Layout.preferredHeight: visible ? implicitHeight : 0
                 horizontalAlignment: {
@@ -114,8 +178,8 @@ Rectangle {
             // Value text
             Text {
                 id: valueText
-                text: entityValue
-                color: valueColor == "" ? Theme.valueDefault : valueColor
+                text: _displayValue
+                color: _displayValueColor == "" ? Theme.valueDefault : _displayValueColor
                 font.pixelSize: valueFontSize
                 font.bold: valueBold
                 font.family: Theme.family

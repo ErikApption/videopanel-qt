@@ -23,6 +23,7 @@ Rectangle {
     property color _derivedArtistColor: artistColor
     property color _derivedSongColor: songColor
     property bool _useImageColors: true  // Enable automatic color extraction
+    property bool _colorsExtracted: false  // Track when color extraction is complete
     
     property color borderColor: Theme.border
     property real borderWidth: 1
@@ -57,10 +58,12 @@ Rectangle {
     onEntityPictureChanged: {
         if (_useImageColors && entityPicture !== "") {
             colorSampler.imageSource = entityPicture;
+            _colorsExtracted = false;  // Reset when new image loads
         } else {
             // Reset to default colors when no image
             _derivedArtistColor = artistColor;
             _derivedSongColor = songColor;
+            _colorsExtracted = true;  // No extraction needed, show text immediately
         }
     }
     
@@ -68,6 +71,9 @@ Rectangle {
         parseMediaValue()
         if (_useImageColors && entityPicture !== "") {
             colorSampler.imageSource = entityPicture;
+            _colorsExtracted = false;  // Wait for extraction
+        } else {
+            _colorsExtracted = true;  // No extraction needed
         }
     }
     
@@ -123,6 +129,7 @@ Rectangle {
             // Create two shades of the primary color
             _derivedArtistColor = Qt.lighter(primaryColor, 1.2);
             _derivedSongColor = Qt.darker(primaryColor, 1.15);
+            _colorsExtracted = true;  // Signal that colors are ready
         }
     }
     
@@ -161,10 +168,9 @@ Rectangle {
             onStatusChanged: {
                 if (status === Image.Error) {
                     console.warn("Failed to load entity picture:", entityPicture)
-                } else if (status === Image.Ready) {
-                    // Extract colors when image loads
-                    extractColorsFromImage()
                 }
+                // Note: Color extraction happens automatically via ImageColorSampler
+                // when entityPicture changes, no need to call it here
             }
         }
        
@@ -224,12 +230,21 @@ Rectangle {
                 font.variableAxes: artistBold ? Theme.fontVariableAxesBold : Theme.fontVariableAxes
                 
                 visible: parsedArtist !== ""
+                opacity: _colorsExtracted ? 1.0 : 0.0  // Hidden until colors extracted
                 Layout.fillWidth: true
                 Layout.preferredHeight: visible ? implicitHeight : 0
                 horizontalAlignment: Text.AlignLeft
                 
                 wrapMode: Text.WordWrap
                 elide: Text.ElideRight
+                
+                // Fade in animation
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: 400
+                        easing.type: Easing.OutQuad
+                    }
+                }
             }
             
             // Song text
@@ -243,12 +258,21 @@ Rectangle {
                 font.variableAxes: songBold ? Theme.fontVariableAxesBold : Theme.fontVariableAxes
                 
                 visible: parsedSong !== ""
+                opacity: _colorsExtracted ? 1.0 : 0.0  // Hidden until colors extracted
                 Layout.fillWidth: true
                 Layout.preferredHeight: visible ? implicitHeight : 0
                 horizontalAlignment: Text.AlignLeft
                 
                 wrapMode: Text.WordWrap
                 elide: Text.ElideRight
+                
+                // Fade in animation
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: 400
+                        easing.type: Easing.OutQuad
+                    }
+                }
             }
             
             // Spacer to push content to top when no title

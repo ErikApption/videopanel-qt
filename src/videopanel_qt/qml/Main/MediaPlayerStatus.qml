@@ -36,9 +36,23 @@ ColumnLayout {
                     default: return undefined
                 }
             }
+            spacing: 8
+
+            // Icon
+            Text {
+                id: iconText
+                text: "\uf87c"
+                color: Theme.valueDefault
+                font.family: IconMap.family
+                font.pixelSize: Theme.titleSize * 1.1
+                Layout.preferredWidth: visible ? implicitWidth : 0
+                Layout.preferredHeight: visible ? implicitHeight : 0
+                Layout.fillWidth: true
+                verticalAlignment: Text.AlignVCenter
+            }            
             
             Text {
-                text: "Playlist: "
+                text: "Playlist:"
                 color: Theme.textPrimary
                 font.family: Theme.family
                 font.pixelSize: Theme.titleSize
@@ -50,6 +64,7 @@ ColumnLayout {
                       ? playlistManager.currentPlaylistName
                       : "Loading..."
                 color: Theme.textPrimary
+                font.bold: true
                 font.family: Theme.family
                 font.pixelSize: Theme.titleSize
                 font.variableAxes: Theme.fontVariableAxes

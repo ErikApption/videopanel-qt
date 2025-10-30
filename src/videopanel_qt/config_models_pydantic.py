@@ -57,6 +57,7 @@ class LayoutItem(BaseModel):
     entities: Optional[List[str]] = Field(None, alias='Entities')
     format: Optional[str] = Field(None, alias='Format')
     title: Optional[str] = Field(None, alias='Title')
+    icon: Optional[str] = Field(None, alias='Icon')
     item_provider: Optional[str] = Field(None, alias='ItemProvider')
     page_provider: Optional[str] = Field(None, alias='PageProvider')  # Support both names
 

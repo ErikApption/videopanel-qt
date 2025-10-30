@@ -198,13 +198,14 @@ class EntityGroupData(QObject):
         self._entity_index = (self._entity_index + 1) % len(self._entity_list)
         self.entityIndexChanged.emit()
 
-    def add_entity(self, entity_id: str, title: str, value: str = "Unknown") -> EntityData:
+    def add_entity(self, entity_id: str, title: str, value: str = "Unknown", icon: str = "") -> EntityData:
         """Add a new entity to the manager"""
 
         entity_data = EntityData(
             entity_id=entity_id,
             entity_title=title,
-            entity_value=value
+            entity_value=value,
+            entity_icon=icon
         )
         
         self._entity_list.append(entity_data)
@@ -416,6 +417,15 @@ class EntityGroupData(QObject):
             self.logger.warning(f"Error formatting combined entities: {e}")
             # Fallback: show all entity values separated by spaces
             return " ".join(str(e._entity_value) for e in self._entity_list if e._entity_value)
+    
+    @property
+    def entityIcon(self) -> str:
+        # For combined groups, always show the first entity's icon
+        if self._entity_list:
+            # Access the private attribute directly to avoid Property descriptor issues
+            return str(self._entity_list[0]._entity_icon)
+        return ""
+
 
 class EntityManager(QObject):
     """Manages Home Assistant entities for dynamic creation in QML"""
@@ -673,10 +683,13 @@ class EntityManager(QObject):
                     # Override exists, use it (even if empty string to hide title)
                     entity.entityTitle = group._title_override
 
-                # Update icon from attributes
+                # Update icon from attributes. If HA provides an icon, use it.
+                # Otherwise, fall back to device_class if available.
                 icon = attrs.get("icon", "")
                 if icon:
                     entity.entityIcon = str(icon)
+                elif device_class:
+                    entity.entityIcon = f"mdi:{device_class}"
                 
                 # Update entity picture from attributes (always update to reflect current state)
                 entity_picture = attrs.get("entity_picture", "")
@@ -842,10 +855,13 @@ class EntityManager(QObject):
                     # Override exists, use it (even if empty string to hide title)
                     entity.entityTitle = group._title_override
 
-                # Update icon from attributes
+                # Update icon from attributes. If HA provides an icon, use it.
+                # Otherwise, fall back to device_class if available.
                 icon = attrs.get("icon", "")
                 if icon:
                     entity.entityIcon = str(icon)
+                elif device_class:
+                    entity.entityIcon = f"mdi:{device_class}"
                 
                 # Update entity picture from attributes (always update to reflect current state)
                 entity_picture = attrs.get("entity_picture", "")
@@ -1149,12 +1165,14 @@ class EntityManager(QObject):
             entity_id = self._get_entity_string_property(cur, 'entityId')
             # Check if first entity has a picture
             entity_picture = self._get_entity_string_property(cur, 'entityPicture')
+            entity_icon = group.entityIcon
         else:
             # For rotating groups, use current entity's values
             entity_id = self._get_entity_string_property(cur, 'entityId')
             entity_title = self._get_entity_string_property(cur, 'entityTitle')
             entity_value = self._get_entity_string_property(cur, 'entityValue')
             entity_picture = self._get_entity_string_property(cur, 'entityPicture')
+            entity_icon = self._get_entity_string_property(cur, 'entityIcon')
         
         # Check if entity has a picture - if so, use the image variant
         slot_type = 'homeassistantimage' if entity_picture else 'homeassistant'
@@ -1164,7 +1182,8 @@ class EntityManager(QObject):
             'props': {
                 'entityId': entity_id,
                 'entityTitle': entity_title,
-                'entityValue': entity_value
+                'entityValue': entity_value,
+                'entityIcon': entity_icon
             }
         }
 

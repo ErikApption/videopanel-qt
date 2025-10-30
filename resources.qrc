@@ -3,5 +3,6 @@
     <qresource prefix="/fonts">
         <file>fonts/Montserrat-VariableFont_wght.ttf</file>
         <file>fonts/Montserrat-Italic-VariableFont_wght.ttf</file>
+        <file>fonts/Font-Awesome-6-Free-Solid-900.otf</file>
     </qresource>
 </RCC>

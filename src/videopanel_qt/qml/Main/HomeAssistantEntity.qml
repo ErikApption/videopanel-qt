@@ -54,60 +54,38 @@ Rectangle {
     
     // Initial values should be provided by Python via bound properties
     
-    // Helper function to get icon text representation
-    function getIconText(iconName) {
-        // Simple mapping of common Home Assistant icons to Unicode symbols
-        const iconMap = {
-            "mdi:thermometer": "🌡️",
-            "mdi:water-percent": "💧",
-            "mdi:lightbulb": "💡",
-            "mdi:lightbulb-on": "💡",
-            "mdi:lightbulb-off": "💡",
-            "mdi:motion-sensor": "👁️",
-            "mdi:door": "🚪",
-            "mdi:window-open": "🪟",
-            "mdi:window-closed": "🪟",
-            "mdi:garage": "🏠",
-            "mdi:car": "🚗",
-            "mdi:weather-sunny": "☀️",
-            "mdi:weather-cloudy": "☁️",
-            "mdi:weather-rainy": "🌧️",
-            "mdi:home": "🏠",
-            "mdi:power": "⚡",
-            "mdi:battery": "🔋",
-            "mdi:wifi": "📶",
-            "mdi:temperature": "🌡️",
-            "mdi:humidity": "💧",
-            "mdi:pressure": "📊",
-            "mdi:sun": "☀️",
-            "mdi:moon": "🌙"
-        };
-        return iconMap[iconName] || "●";
-    }
-
     // Layout for icon, title and value
     RowLayout {
         anchors.fill: parent
         anchors.margins: padding
         spacing: entityContainer.spacing
-        
-        // Icon
-        Text {
-            id: iconText
-            text: getIconText(entityIcon)
-            color: titleColor
-            font.pixelSize: Math.max(titleFontSize, valueFontSize)
-            font.family: Theme.family //"Segoe UI Emoji, Apple Color Emoji, Noto Color Emoji, sans-serif"
-            visible: entityIcon !== ""
-            Layout.preferredWidth: visible ? implicitWidth : 0
-            verticalAlignment: Text.AlignVCenter
-        }
-        
+               
         // Title and value column
         ColumnLayout {
             Layout.fillWidth: true
             spacing: entityContainer.spacing
-            
+
+            // Icon
+            Text {
+                id: iconText
+                text: IconMap.getIcon(entityIcon)
+                color: valueColor == "" ? Theme.valueDefault : valueColor
+                font.family: IconMap.family
+                font.pixelSize: Math.max(titleFontSize, valueFontSize)
+                visible: entityIcon !== "" && entityIcon !== null
+                Layout.preferredWidth: visible ? implicitWidth : 0
+                Layout.preferredHeight: visible ? implicitHeight : 0
+                Layout.fillWidth: true
+                verticalAlignment: Text.AlignVCenter
+                horizontalAlignment: {
+                    switch(titleAlignment) {
+                        case "center": return Text.AlignHCenter
+                        case "right": return Text.AlignRight
+                        default: return Text.AlignLeft
+                    }
+                }                
+            }
+
             // Title text
             Text {
                 id: titleText

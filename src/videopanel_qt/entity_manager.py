@@ -4,443 +4,18 @@ Entity Manager for dynamically creating and managing Home Assistant entities in 
 
 import logging
 from typing import List, Dict, Any, Optional
-import threading
-import json
-from urllib import request, error
-import asyncio
-import ssl
-try:
-    import websockets  # type: ignore
-    _HAS_WEBSOCKETS = True
-    # Disable debug logging for websockets.client to reduce noise
-    logging.getLogger('websockets.client').setLevel(logging.WARNING)
-except Exception:
-    websockets = None  # type: ignore
-    _HAS_WEBSOCKETS = False
 from pathlib import Path
-from PySide6.QtCore import QObject, Signal, Property, QTimer, Slot, QMetaObject, Qt
+from PySide6.QtCore import QObject, Signal, Property, QTimer, Slot
 from PySide6.QtQml import qmlRegisterType
 import yaml
+
+from .entity_data import EntityData
+from .entity_group import EntityGroupData
+from .websocket_client import WebSocketClient
 
 # Import for type hints
 if True:  # TYPE_CHECKING equivalent
     from .config_models_pydantic import LayoutConfig
-
-Group_ID_Counter = 1
-
-class EntityData(QObject):
-    """Represents a single Home Assistant entity's data"""
-    
-    # Signals for property changes
-    entityIdChanged = Signal()
-    entityTitleChanged = Signal()
-    entityValueChanged = Signal()
-    entityIconChanged = Signal()
-    valueColorChanged = Signal()
-    backgroundColorChanged = Signal()
-    entityPictureChanged = Signal()
-    
-    def __init__(self, entity_id="", entity_title="", entity_value="", entity_icon="", 
-                 value_color="", background_color="", entity_picture="", parent=None):
-        super().__init__(parent)
-        self._entity_id = entity_id
-        self._entity_title = entity_title
-        self._entity_value = entity_value
-        self._entity_icon = entity_icon
-        self._value_color = value_color
-        self._background_color = background_color
-        self._entity_picture = entity_picture
-        # Store raw value and attributes for combined formatting
-        self._raw_value = entity_value
-        self._attributes = {}
-    
-    def _set_property(self, attr_name, value, signal):
-        """Helper method to set property with change notification"""
-        # Ensure the value is always a string for consistency
-        # Handle None specially, but preserve other falsy values like False, 0, etc.
-        str_value = str(value) if value is not None else ""
-        current_value = getattr(self, attr_name)
-        if current_value != str_value:
-            setattr(self, attr_name, str_value)
-            try:
-                signal.emit()
-            except RuntimeError:
-                # Signal source has been deleted (e.g., entity rotated out)
-                # This is safe to ignore as the entity is no longer active
-                pass
-
-    # Properties with simplified setters using helper method
-    @Property(str, notify=entityIdChanged)
-    def entityId(self):
-        return str(self._entity_id) if self._entity_id is not None else ""
-    
-    @entityId.setter
-    def entityId(self, value):
-        self._set_property('_entity_id', value, self.entityIdChanged)
-    
-    @Property(str, notify=entityTitleChanged)
-    def entityTitle(self):
-        return str(self._entity_title) if self._entity_title is not None else ""
-    
-    @entityTitle.setter
-    def entityTitle(self, value):
-        self._set_property('_entity_title', value, self.entityTitleChanged)
-    
-    @Property(str, notify=entityValueChanged)
-    def entityValue(self):
-        return str(self._entity_value) if self._entity_value is not None else ""
-    
-    @entityValue.setter
-    def entityValue(self, value):
-        # Debug logging to track when values are being cleared
-        if self._entity_value and not value:
-            import traceback
-            logging.getLogger(__name__).warning(
-                f"EntityValue being cleared for {self._entity_id}: '{self._entity_value}' -> '{value}'\n" +
-                ''.join(traceback.format_stack()[-5:-1])
-            )
-        self._set_property('_entity_value', value, self.entityValueChanged)
-    
-    @Property(str, notify=entityIconChanged)
-    def entityIcon(self):
-        return str(self._entity_icon) if self._entity_icon is not None else ""
-    
-    @entityIcon.setter
-    def entityIcon(self, value):
-        self._set_property('_entity_icon', value, self.entityIconChanged)
-    
-    @Property(str, notify=valueColorChanged)
-    def valueColor(self):
-        return str(self._value_color) if self._value_color is not None else ""
-    
-    @valueColor.setter
-    def valueColor(self, value):
-        self._set_property('_value_color', value, self.valueColorChanged)
-    
-    @Property(str, notify=backgroundColorChanged)
-    def backgroundColor(self):
-        return self._background_color
-    
-    @backgroundColor.setter
-    def backgroundColor(self, value):
-        self._set_property('_background_color', value, self.backgroundColorChanged)
-    
-    @Property(str, notify=entityPictureChanged)
-    def entityPicture(self):
-        return str(self._entity_picture) if self._entity_picture is not None else ""
-    
-    @entityPicture.setter
-    def entityPicture(self, value):
-        self._set_property('_entity_picture', value, self.entityPictureChanged)
-
-
-class EntityGroupData(QObject):
-    """Represents a single Home Assistant entity's data"""
-    
-    # Signals for property changes
-    entityIndexChanged = Signal()
-    valueColorChanged = Signal()
-    backgroundColorChanged = Signal()
-    
-    def __init__(self, format_str: str = "{0}", parent=None):
-        super().__init__(parent)
-        self.logger = logging.getLogger(__name__)        
-        self._entity_list = []  # type: List[EntityData]
-        self._entity_index = 0
-        self._format_str = format_str
-        self._title_override = None  # type: Optional[str]
-        global Group_ID_Counter
-        self._group_id = Group_ID_Counter
-        Group_ID_Counter += 1
-        self._is_combined = False  # True if multiple entities should be combined, not rotated
-    
-    def _set_property(self, attr_name, value, signal):
-        """Helper method to set property with change notification"""
-        current_value = getattr(self, attr_name)
-        if current_value != value:
-            setattr(self, attr_name, value)
-            signal.emit()
-
-    # Properties with simplified setters using helper method
-    @Property(int, notify=entityIndexChanged)
-    def entityIndex(self):
-        return self._entity_index
-
-    def entityTitle(self) -> str:
-        # If title override is set (including empty string), use it
-        if self._title_override is not None:
-            return self._title_override
-        
-        # For combined groups, always show the first entity's title
-        if self._is_combined and self._entity_list:
-            # Access the private attribute directly to avoid Property descriptor issues
-            return str(self._entity_list[0]._entity_title)
-        
-        # For rotating groups, show current entity's title
-        entity = self._current_entity()
-        if entity:
-            # Access the private attribute directly to avoid Property descriptor issues
-            return str(entity._entity_title)
-        return ""
-
-    def entityValue(self) -> str:
-        # For combined groups with multiple entities, format all entities together
-        if self._is_combined and len(self._entity_list) > 1:
-            return self._format_combined_value()
-        
-        # For single entities or rotating groups, show current entity's value
-        entity = self._current_entity()
-        if entity:
-            # Access the private attribute directly to avoid Property descriptor issues
-            return str(entity._entity_value)
-        return ""
-
-    @entityIndex.setter
-    def entityIndex(self, value):
-        self._set_property('_entity_index', value, self.entityIndexChanged)
-
-    def advance_index(self):
-        if not self._entity_list:
-            return
-        self._entity_index = (self._entity_index + 1) % len(self._entity_list)
-        self.entityIndexChanged.emit()
-
-    def add_entity(self, entity_id: str, title: str, value: str = "Unknown", icon: str = "") -> EntityData:
-        """Add a new entity to the manager"""
-
-        entity_data = EntityData(
-            entity_id=entity_id,
-            entity_title=title,
-            entity_value=value,
-            entity_icon=icon
-        )
-        
-        self._entity_list.append(entity_data)
-
-        self.logger.info(f"Added entity: {entity_id} ({title}) to group {self._group_id} position")
-
-        return entity_data
-
-    def _current_entity(self) -> Optional[EntityData]:
-        return self._entity_list[self._entity_index] if 0 <= self._entity_index < len(self._entity_list) else None
-
-    def all_entities(self) -> List[EntityData]:
-        return list(self._entity_list)
-
-    def find_entity(self, entity_id: str) -> Optional[EntityData]:
-        for e in self._entity_list:
-            if e.entityId == entity_id:
-                return e
-        return None
-    
-    def format_entity_value(self, entity_index: int, raw_value: Any, attributes: Dict[str, Any]) -> str:
-        """
-        Apply the group's format string to format an entity value.
-        
-        Args:
-            entity_index: The index of the entity within the group (0-based)
-            raw_value: The raw state value
-            attributes: The entity's attributes dict
-            
-        Returns:
-            Formatted string, or empty string if formatting should be skipped
-        """
-        if not self._format_str or self._format_str == "{0}":
-            # No custom formatting, return empty to use default display logic
-            return ""
-        
-        # Check if format string references multiple entities (e.g., {1}, {2}, etc.)
-        # If so, skip single-entity formatting - this should only be used in _format_combined_value
-        import re
-        entity_refs = re.findall(r'\{(\d+)(?:[:.][^}]*)?\}', self._format_str)
-        max_index = max([int(idx) for idx in entity_refs], default=0) if entity_refs else 0
-        if max_index > 0:
-            # Multi-entity format string, skip single-entity formatting
-            return ""
-        
-        try:
-            # Create a custom format object that supports {0:unit} syntax
-            class EntityFormatter:
-                def __init__(self, value, attrs):
-                    self.value = value
-                    self.attrs = attrs
-                
-                def __format__(self, format_spec):
-                    # Handle special attribute accessors like "unit"
-                    if format_spec == "unit":
-                        return str(self.attrs.get("unit_of_measurement", ""))
-                    elif format_spec and not any(c in format_spec for c in "0123456789.:<"):
-                        # Attribute name (no digits, dots, or format chars)
-                        return str(self.attrs.get(format_spec, ""))
-                    elif format_spec:
-                        # Standard Python format spec (numbers, dates, etc.)
-                        # Check if it's a numeric format (contains digits or '.')
-                        if any(c in format_spec for c in "0123456789.eEfFgG%"):
-                            # Try to parse as number for numeric formatting
-                            try:
-                                num_value = float(self.value)
-                                return format(num_value, format_spec)
-                            except (ValueError, TypeError):
-                                return str(self.value) if self.value is not None else ""
-                        elif ":" in format_spec or any(c in format_spec for c in "hHmMsStTyYdD"):
-                            # Looks like datetime formatting
-                            try:
-                                from datetime import datetime, timezone
-                                if isinstance(self.value, str):
-                                    dt = None
-                                    # Try ISO format first
-                                    try:
-                                        dt = datetime.fromisoformat(self.value.replace('Z', '+00:00'))
-                                    except ValueError:
-                                        # Try other common formats
-                                        try:
-                                            dt = datetime.strptime(self.value, "%Y-%m-%d %H:%M:%S")
-                                        except ValueError:
-                                            # Try without time
-                                            try:
-                                                dt = datetime.strptime(self.value, "%Y-%m-%d")
-                                            except ValueError:
-                                                pass # dt remains None
-                                    
-                                    if dt:
-                                        # If naive, assume UTC
-                                        if dt.tzinfo is None:
-                                            dt = dt.replace(tzinfo=timezone.utc)
-                                        
-                                        # Convert to local timezone
-                                        dt = dt.astimezone()
-
-                                        # Convert Python datetime format spec to strftime
-                                        # Simple mapping for common cases
-                                        format_map = {
-                                            "hh:mm tt": "%I:%M %p",
-                                            "HH:mm": "%H:%M",
-                                            "yyyy-MM-dd": "%Y-%m-%d",
-                                        }
-                                        strftime_format = format_map.get(format_spec, format_spec)
-                                        return dt.strftime(strftime_format)
-
-                            except Exception as e:
-                                self.attrs.get('_logger', logging.getLogger(__name__)).debug(f"Datetime parsing failed: {e}")
-                                pass
-                    return str(self.value) if self.value is not None else ""
-                
-                def __str__(self):
-                    return str(self.value) if self.value is not None else ""
-            
-            # For now, only support formatting the current entity (index-based would need all entities)
-            if entity_index == 0:
-                formatter = EntityFormatter(raw_value, attributes)
-                return self._format_str.format(formatter)
-            
-            # Fallback for multi-entity groups (would need more context)
-            return str(raw_value) if raw_value is not None else ""
-            
-        except Exception as e:
-            self.logger.warning(f"Error applying format string '{self._format_str}': {e}")
-            return str(raw_value) if raw_value is not None else ""
-    
-    def _format_combined_value(self) -> str:
-        """
-        Format multiple entities together using the format string.
-        This supports format strings like "{0:.1f} {0:unit} - {1}" where
-        {0}, {1}, {2} etc. refer to different entities in the group.
-        """
-        if not self._format_str or not self._entity_list:
-            return ""
-        
-        try:
-            # Create a custom format object for each entity
-            class EntityFormatter:
-                def __init__(self, value, attrs):
-                    self.value = value
-                    self.attrs = attrs
-                
-                def __format__(self, format_spec):
-                    # Handle special attribute accessors like "unit"
-                    if format_spec == "unit":
-                        return str(self.attrs.get("unit_of_measurement", ""))
-                    elif format_spec and not any(c in format_spec for c in "0123456789.:<"):
-                        # Attribute name (no digits, dots, or format chars)
-                        return str(self.attrs.get(format_spec, ""))
-                    elif format_spec:
-                        # Standard Python format spec (numbers, dates, etc.)
-                        # Check if it's a numeric format (contains digits or '.')
-                        if any(c in format_spec for c in "0123456789.eEfFgG%"):
-                            # Try to parse as number for numeric formatting
-                            try:
-                                num_value = float(self.value)
-                                return format(num_value, format_spec)
-                            except (ValueError, TypeError):
-                                return str(self.value) if self.value is not None else ""
-                        elif ":" in format_spec or any(c in format_spec for c in "hHmMsStTyYdD"):
-                            # Looks like datetime formatting
-                            try:
-                                from datetime import datetime, timezone
-                                if isinstance(self.value, str):
-                                    dt = None
-                                    # Try ISO format first
-                                    try:
-                                        dt = datetime.fromisoformat(self.value.replace('Z', '+00:00'))
-                                    except ValueError:
-                                        # Try other common formats
-                                        try:
-                                            dt = datetime.strptime(self.value, "%Y-%m-%d %H:%M:%S")
-                                        except ValueError:
-                                            # Try without time
-                                            try:
-                                                dt = datetime.strptime(self.value, "%Y-%m-%d")
-                                            except ValueError:
-                                                pass # dt remains None
-                                    
-                                    if dt:
-                                        # If naive, assume UTC
-                                        if dt.tzinfo is None:
-                                            dt = dt.replace(tzinfo=timezone.utc)
-                                        
-                                        # Convert to local timezone
-                                        dt = dt.astimezone()
-
-                                        # Convert Python datetime format spec to strftime
-                                        # Simple mapping for common cases
-                                        format_map = {
-                                            "hh:mm tt": "%I:%M %p",
-                                            "HH:mm": "%H:%M",
-                                            "yyyy-MM-dd": "%Y-%m-%d",
-                                        }
-                                        strftime_format = format_map.get(format_spec, format_spec)
-                                        return dt.strftime(strftime_format)
-                            except Exception as e:
-                                self.attrs.get('_logger', logging.getLogger(__name__)).debug(f"Datetime parsing failed: {e}")
-                                pass
-                    return str(self.value) if self.value is not None else ""
-                
-                def __str__(self):
-                    return str(self.value) if self.value is not None else ""
-            
-            # Create formatters for all entities using their stored raw values and attributes
-            formatters = []
-            for entity in self._entity_list:
-                # Use the stored raw value and attributes
-                raw_value = getattr(entity, '_raw_value', entity._entity_value)
-                attrs = getattr(entity, '_attributes', {})
-                formatters.append(EntityFormatter(raw_value, attrs))
-            
-            # Format the string with all entity formatters
-            return self._format_str.format(*formatters)
-            
-        except Exception as e:
-            self.logger.warning(f"Error formatting combined entities: {e}")
-            # Fallback: show all entity values separated by spaces
-            return " ".join(str(e._entity_value) for e in self._entity_list if e._entity_value)
-    
-    @property
-    def entityIcon(self) -> str:
-        # For combined groups, always show the first entity's icon
-        if self._entity_list:
-            # Access the private attribute directly to avoid Property descriptor issues
-            return str(self._entity_list[0]._entity_icon)
-        return ""
 
 
 class EntityManager(QObject):
@@ -478,10 +53,6 @@ class EntityManager(QObject):
         self._rotation_timer.start()
 
         self.logger = logging.getLogger(__name__)
-        # Background websocket state
-        self._ws_thread = None
-        self._ws_loop = None
-        self._ws_stop = threading.Event()
         self._last_states = {}
 
         # Attempt to load Home Assistant configuration file
@@ -510,12 +81,18 @@ class EntityManager(QObject):
                 f"Failed parsing Home Assistant configuration at {config_path.resolve()}: {e}"
             ) from e
 
+        # Initialize WebSocket client
+        self._ws_client = WebSocketClient(self._ha_host, self._ha_key)
+        self._ws_client.set_state_change_callback(self._on_state_change)
+        self._ws_client.set_initial_states_callback(self._on_initial_states)
+        self._ws_client.set_entity_tracker(self._is_entity_tracked)
+
         # Connect internal signal for thread-safe state updates
         self._stateUpdateRequested.connect(self._apply_state_update_single)
 
         # Start websocket client in background if available, else fall back to periodic REST fetch
-        if _HAS_WEBSOCKETS:
-            QTimer.singleShot(0, self._start_ws_background)
+        if self._ws_client.has_websockets():
+            QTimer.singleShot(0, self._ws_client.start)
         else:
             self.logger.warning("websockets package not available; falling back to periodic REST updates.")
             self._poll_timer = QTimer()
@@ -523,155 +100,23 @@ class EntityManager(QObject):
             self._poll_timer.start(10000)
             QTimer.singleShot(0, self._do_fetch_and_schedule_apply)
 
+
     # ---------- WebSocket connection management ----------
     def cleanup(self) -> None:
         """Stop background websocket loop."""
-        self._ws_stop.set()
-        if self._ws_loop and self._ws_loop.is_running():
-            self._ws_loop.call_soon_threadsafe(lambda: None)
-        if self._ws_thread and self._ws_thread.is_alive():
-            self._ws_thread.join(timeout=2)
-
-    def _start_ws_background(self) -> None:
-        if self._ws_thread and self._ws_thread.is_alive():
-            return
-        self._ws_thread = threading.Thread(target=self._ws_thread_main, name="HAWebSocket", daemon=True)
-        self._ws_thread.start()
-
-    def _ws_thread_main(self) -> None:
-        self._ws_loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(self._ws_loop)
-        try:
-            self._ws_loop.run_until_complete(self._ws_run_forever())
-        finally:
-            try:
-                pending = asyncio.all_tasks(self._ws_loop)
-                for t in pending:
-                    t.cancel()
-                self._ws_loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
-            except Exception:
-                pass
-            self._ws_loop.close()
-
-    async def _ws_run_forever(self) -> None:
-        """Connect to HA websocket, authenticate, get initial states, subscribe to events, and loop with reconnects."""
-        # Convert http(s) to ws(s)
-        base = self._ha_host.rstrip('/')
-        ws_url = base.replace('http://', 'ws://').replace('https://', 'wss://') + "/api/websocket"
-        ssl_ctx = None
-        if ws_url.startswith("wss://"):
-            ssl_ctx = ssl.create_default_context()
-
-        backoff = 1
-        while not self._ws_stop.is_set():
-            try:
-                async with websockets.connect(ws_url, ssl=ssl_ctx, ping_interval=20, ping_timeout=20) as ws:
-                    self.logger.info("Connected to Home Assistant websocket")
-                    # Auth flow
-                    hello = await ws.recv()
-                    # Send auth
-                    await ws.send(json.dumps({"type": "auth", "access_token": self._ha_key}))
-                    auth_raw = await ws.recv()
-                    try:
-                        auth_msg = json.loads(auth_raw)
-                    except Exception:
-                        auth_msg = {"type": "unknown", "raw": auth_raw}
-                    if auth_msg.get("type") != "auth_ok":
-                        self.logger.error(f"Home Assistant auth failed: {auth_msg}")
-                        await asyncio.sleep(5)
-                        continue
-
-                    # Request initial states via REST once (keeps code simple)
-                    await self._ws_fetch_initial_states()
-
-                    # Subscribe to state_changed events
-                    msg_id = 1
-                    await ws.send(json.dumps({
-                        "id": msg_id,
-                        "type": "subscribe_events",
-                        "event_type": "state_changed"
-                    }))
-                    msg_id += 1
-
-                    backoff = 1  # reset backoff after successful connect
-                    # Read loop
-                    while not self._ws_stop.is_set():
-                        try:
-                            message = await asyncio.wait_for(ws.recv(), timeout=30)
-                        except asyncio.TimeoutError:
-                            # Keep the loop alive; pings handled by websockets
-                            continue
-                        if not message:
-                            continue
-                        try:
-                            evt = json.loads(message)
-                        except Exception:
-                            continue
-                        # Process event
-                        event = evt.get("event") or {}
-                        if event.get("event_type") == "state_changed":
-                            data = event.get("data") or {}
-                            new_state = data.get("new_state") or {}
-                            eid = new_state.get("entity_id")
-                            if not eid:
-                                continue
-
-                            # Only process updates for tracked entities
-                            is_tracked = self._is_entity_tracked(eid)
-                            if is_tracked:
-                                try:
-                                  # Update single entity on Qt thread via signal
-                                  self.logger.debug(f"Emitting state update signal for tracked entity: {eid}")
-                                  self._stateUpdateRequested.emit(new_state)
-                                except Exception as e:
-                                  self.logger.error(f"Error emitting update signal for entity {eid}: {e}")
-            except Exception as e:
-                if self._ws_stop.is_set():
-                    break
-                self.logger.warning(f"WS connection error, retrying: {e}")
-                await asyncio.sleep(min(backoff, 30))
-                backoff = min(backoff * 2, 30)
-
-    async def _ws_fetch_initial_states(self) -> None:
-        # Use existing REST routine to fetch states once, then apply
-        loop = asyncio.get_event_loop()
-        states = await loop.run_in_executor(None, self._fetch_states_from_home_assistant)
+        self._ws_client.stop()
+    
+    def _on_state_change(self, new_state: Dict[str, Any]) -> None:
+        """Callback for receiving state changes from WebSocket client"""
+        # Emit signal for thread-safe processing on Qt thread
+        self._stateUpdateRequested.emit(new_state)
+    
+    def _on_initial_states(self, states: Dict[str, Any]) -> None:
+        """Callback for receiving initial states from WebSocket client"""
+        # Schedule application of states on Qt thread
         QTimer.singleShot(0, lambda s=states: self._apply_state_updates(s))
 
     # -------- Home Assistant integration helpers --------
-    def _build_auth_headers(self) -> Dict[str, str]:
-        return {
-            "Authorization": f"Bearer {self._ha_key}",
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-        }
-
-    def _fetch_states_from_home_assistant(self) -> Dict[str, Any]:
-        """Fetch all states from Home Assistant and return a dict keyed by entity_id."""
-        base = self._ha_host.rstrip('/')
-        url = f"{base}/api/states"
-        req = request.Request(url, headers=self._build_auth_headers(), method="GET")
-        try:
-            with request.urlopen(req, timeout=5) as resp:
-                if getattr(resp, 'status', 200) != 200:
-                    self.logger.warning(f"Home Assistant /api/states returned HTTP {getattr(resp, 'status', 'unknown')}")
-                    return {}
-                payload = resp.read()
-                data = json.loads(payload.decode("utf-8"))
-                states: Dict[str, Any] = {}
-                for item in data or []:
-                    ent_id = item.get("entity_id")
-                    if ent_id:
-                        states[ent_id] = {
-                            "state": item.get("state"),
-                            "attributes": item.get("attributes", {})
-                        }
-                return states
-        except error.URLError as e:
-            self.logger.error(f"Failed to reach Home Assistant: {e}")
-        except Exception as e:
-            self.logger.exception(f"Unexpected error fetching Home Assistant states: {e}")
-        return {}
 
     def _apply_state_updates(self, states: Dict[str, Any]) -> None:
         """Apply fetched states to the tracked entities on the Qt thread."""
@@ -939,7 +384,7 @@ class EntityManager(QObject):
     def _do_fetch_and_schedule_apply(self) -> None:
         """Fetch current states once via REST and apply on the Qt thread."""
         try:
-            states = self._fetch_states_from_home_assistant()
+            states = self._ws_client.fetch_states_rest()
         except Exception as e:
             self.logger.warning(f"Failed to fetch initial states: {e}")
             states = {}

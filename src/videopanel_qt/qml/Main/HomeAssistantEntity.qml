@@ -69,7 +69,7 @@ Rectangle {
             Text {
                 id: iconText
                 text: IconMap.getIcon(entityIcon)
-                color: valueColor == "" ? Theme.valueDefault : valueColor
+                color: Qt.lighter(valueColor == "" ? Theme.valueDefault : valueColor, 1.5)
                 font.family: IconMap.family
                 font.pixelSize: Math.max(titleFontSize, valueFontSize)
                 visible: entityIcon !== "" && entityIcon !== null

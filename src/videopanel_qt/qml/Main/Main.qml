@@ -200,6 +200,7 @@ Window {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 300
+            fillMode: VideoOutput.PreserveAspectCrop
 
             // Top overlay box
             Rectangle {

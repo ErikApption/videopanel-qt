@@ -45,16 +45,36 @@ Rectangle {
     
     // React to Python-driven updates via bound properties
     onEntityValueChanged: {
-        if (_initialized && _displayValue !== "" && _displayValue !== entityValue) {
-            triggerFadeTransition()
+        if (typeof debug !== "undefined" && debug) {
+            console.log("[HomeAssistantEntity] entityValue changed: '" + entityValue + "' (was: '" + _displayValue + "')");
+        }
+        if (_initialized && _displayValue !== entityValue) {
+            // Always update, even if previous value was empty
+            if (_displayValue !== "") {
+                // Animate if we had a previous value
+                triggerFadeTransition()
+            } else {
+                // Just update directly if we're coming from empty
+                _displayValue = entityValue
+            }
         } else if (!_initialized) {
             _displayValue = entityValue
         }
     }
     
     onEntityTitleChanged: {
-        if (_initialized && _displayTitle !== "" && _displayTitle !== entityTitle) {
-            triggerFadeTransition()
+        if (typeof debug !== "undefined" && debug) {
+            console.log("[HomeAssistantEntity] entityTitle changed: '" + entityTitle + "' (was: '" + _displayTitle + "')");
+        }
+        if (_initialized && _displayTitle !== entityTitle) {
+            // Always update, even if previous value was empty
+            if (_displayTitle !== "") {
+                // Animate if we had a previous value
+                triggerFadeTransition()
+            } else {
+                // Just update directly if we're coming from empty
+                _displayTitle = entityTitle
+            }
         } else if (!_initialized) {
             _displayTitle = entityTitle
         }
@@ -114,6 +134,18 @@ Rectangle {
             _displayValueColor = valueColor
             _initialized = true
         })
+        
+        // Debug output
+        if (typeof debug !== "undefined" && debug) {
+            console.log("[HomeAssistantEntity] Component completed");
+            console.log("  entityId: " + entityId);
+            console.log("  entityTitle: '" + entityTitle + "'");
+            console.log("  entityValue: '" + entityValue + "'");
+            console.log("  _displayTitle: '" + _displayTitle + "'");
+            console.log("  _displayValue: '" + _displayValue + "'");
+            console.log("  titleText.visible: " + titleText.visible);
+            console.log("  valueText.visible: " + valueText.visible);
+        }
     }
     
     // Initial values should be provided by Python via bound properties
@@ -173,6 +205,12 @@ Rectangle {
                 
                 wrapMode: Text.WordWrap
                 elide: Text.ElideRight
+                
+                onVisibleChanged: {
+                    if (typeof debug !== "undefined" && debug) {
+                        console.log("[HomeAssistantEntity] titleText.visible changed: " + visible + " (_displayTitle: '" + _displayTitle + "')");
+                    }
+                }
             }
             
             // Value text
@@ -196,6 +234,12 @@ Rectangle {
                 
                 wrapMode: Text.WordWrap
                 elide: Text.ElideRight
+                
+                onTextChanged: {
+                    if (typeof debug !== "undefined" && debug) {
+                        console.log("[HomeAssistantEntity] valueText.text changed: '" + text + "'");
+                    }
+                }
             }
         }
     }

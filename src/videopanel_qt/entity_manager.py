@@ -92,6 +92,13 @@ class EntityData(QObject):
     
     @entityValue.setter
     def entityValue(self, value):
+        # Debug logging to track when values are being cleared
+        if self._entity_value and not value:
+            import traceback
+            logging.getLogger(__name__).warning(
+                f"EntityValue being cleared for {self._entity_id}: '{self._entity_value}' -> '{value}'\n" +
+                ''.join(traceback.format_stack()[-5:-1])
+            )
         self._set_property('_entity_value', value, self.entityValueChanged)
     
     @Property(str, notify=entityIconChanged)
@@ -240,6 +247,15 @@ class EntityGroupData(QObject):
         """
         if not self._format_str or self._format_str == "{0}":
             # No custom formatting, return empty to use default display logic
+            return ""
+        
+        # Check if format string references multiple entities (e.g., {1}, {2}, etc.)
+        # If so, skip single-entity formatting - this should only be used in _format_combined_value
+        import re
+        entity_refs = re.findall(r'\{(\d+)(?:[:.][^}]*)?\}', self._format_str)
+        max_index = max([int(idx) for idx in entity_refs], default=0) if entity_refs else 0
+        if max_index > 0:
+            # Multi-entity format string, skip single-entity formatting
             return ""
         
         try:
@@ -1174,6 +1190,8 @@ class EntityManager(QObject):
             entity_picture = self._get_entity_string_property(cur, 'entityPicture')
             entity_icon = self._get_entity_string_property(cur, 'entityIcon')
         
+        self.logger.debug(f"_slot_from_entity: id={entity_id} title='{entity_title}' value='{entity_value}'")
+        
         # Check if entity has a picture - if so, use the image variant
         slot_type = 'homeassistantimage' if entity_picture else 'homeassistant'
         
@@ -1197,8 +1215,14 @@ class EntityManager(QObject):
                     item = self._top_columns[i][self._top_col_idx[i] % len(self._top_columns[i])]
                     top_slots[i] = self._slot_from_column_item(item)
                 if self._bottom_columns[i]:
-                    item = self._bottom_columns[i][self._bottom_col_idx[i] % len(self._bottom_columns[i])]
-                    bottom_slots[i] = self._slot_from_column_item(item)
+                    col_idx = self._bottom_col_idx[i]
+                    col_len = len(self._bottom_columns[i])
+                    item_idx = col_idx % col_len
+                    item = self._bottom_columns[i][item_idx]
+                    self.logger.debug(f"Bottom column {i}: showing item {item_idx}/{col_len-1} (col_idx={col_idx})")
+                    slot = self._slot_from_column_item(item)
+                    self.logger.debug(f"  Slot type: {slot.get('type')}, props: {slot.get('props')}")
+                    bottom_slots[i] = slot
             self._top_slots = top_slots
             self._bottom_slots = bottom_slots
         else:

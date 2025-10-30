@@ -47,11 +47,36 @@ Item {
         titleAlignment: root.effectiveAlignment
         valueAlignment: root.effectiveAlignment
         
+        // Pass debug flag to child component
+        property bool debug: root.debug
+        
         // Get the entity object once and bind to its properties
         property var _obj: {
             const s = getSlot();
             const id = s && s.props ? s.props.entityId : "";
-            return (entityManager && id) ? entityManager.getEntityObject(String(id)) : null;
+            const obj = (entityManager && id) ? entityManager.getEntityObject(String(id)) : null;
+            if (root.debug) {
+                console.log("[SlotItem-HA] position=" + root.position + " slot=" + root.slotIndex + 
+                           " entityId=" + id + " obj=" + (obj ? "found" : "null"));
+                if (obj) {
+                    console.log("[SlotItem-HA]   obj.entityTitle: '" + obj.entityTitle + "'");
+                    console.log("[SlotItem-HA]   obj.entityValue: '" + obj.entityValue + "'");
+                } else if (s && s.props) {
+                    console.log("[SlotItem-HA]   fallback props.entityTitle: '" + s.props.entityTitle + "'");
+                    console.log("[SlotItem-HA]   fallback props.entityValue: '" + s.props.entityValue + "'");
+                }
+            }
+            return obj;
+        }
+        
+        on_ObjChanged: {
+            if (root.debug) {
+                console.log("[SlotItem-HA] _obj changed! New value: " + (_obj ? "object" : "null"));
+                if (_obj) {
+                    console.log("[SlotItem-HA]   New obj.entityTitle: '" + _obj.entityTitle + "'");
+                    console.log("[SlotItem-HA]   New obj.entityValue: '" + _obj.entityValue + "'");
+                }
+            }
         }
         
         entityId: {
@@ -59,20 +84,56 @@ Item {
             return String(s && s.props ? s.props.entityId : "");
         }
         
-        // Bind directly to the entity object's properties for reactive updates
-        // The Python @Property decorators already return strings, just access them
-        entityTitle: _obj ? _obj.entityTitle : (function(){
+        // Always use slot props as source of truth, not the entity object
+        // The entity object is only used for reactive updates via signals
+        entityTitle: {
             const s = getSlot();
-            return s && s.props && s.props.entityTitle ? String(s.props.entityTitle) : "";
-        })()
+            const title = s && s.props && s.props.entityTitle ? String(s.props.entityTitle) : "";
+            if (root.debug) {
+                console.log("[SlotItem-HA] entityTitle binding evaluated: '" + title + "'");
+            }
+            return title;
+        }
         
-        entityValue: _obj ? _obj.entityValue : (function(){
+        entityValue: {
             const s = getSlot();
-            return s && s.props && s.props.entityValue ? String(s.props.entityValue) : "";
-        })()
+            const value = s && s.props && s.props.entityValue ? String(s.props.entityValue) : "";
+            if (root.debug) {
+                console.log("[SlotItem-HA] entityValue binding evaluated: '" + value + "'");
+            }
+            return value;
+        }
         
-        entityIcon: _obj ? _obj.entityIcon : ""
-        valueColor: _obj ? _obj.valueColor : Theme.valueDefault
+        entityIcon: {
+            const s = getSlot();
+            return s && s.props && s.props.entityIcon ? String(s.props.entityIcon) : "";
+        }
+        
+        valueColor: {
+            const s = getSlot();
+            // Try to get from entity object for reactive updates, fallback to Theme default
+            return _obj && _obj.valueColor ? _obj.valueColor : Theme.valueDefault;
+        }
+        
+        // Debug logging for entity property changes
+        onEntityTitleChanged: {
+            if (root.debug) {
+                console.log("[SlotItem-HA] entityTitle changed: '" + entityTitle + "'");
+            }
+        }
+        
+        onEntityValueChanged: {
+            if (root.debug) {
+                console.log("[SlotItem-HA] entityValue changed: '" + entityValue + "'");
+            }
+        }
+        
+        Component.onCompleted: {
+            if (root.debug) {
+                console.log("[SlotItem-HA] Component completed - entityId=" + entityId + 
+                           " title='" + entityTitle + "' value='" + entityValue + "'");
+            }
+        }
     }
 
     // Home Assistant entity view with image support
@@ -88,6 +149,9 @@ Item {
         // Make inner text alignment match slot alignment
         titleAlignment: root.effectiveAlignment
         valueAlignment: root.effectiveAlignment
+        
+        // Pass debug flag to child component
+        property bool debug: root.debug
         
         // Get the entity object once and bind to its properties
         property var _obj: {

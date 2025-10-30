@@ -22,11 +22,9 @@ Layouts:
   
   - Position: "BottomLeft"
     Items:
-      - ItemProvider: "Debug"
-      - ItemProvider: "Video"
-      - ItemProvider: "Playlist"
       - Entities: ["sun.sun.attribute.next_setting"]
         Format: "{0:hh:mm tt}"
+      - ItemProvider: "Playlist"
   
   - Position: "BottomRight"
     Items:

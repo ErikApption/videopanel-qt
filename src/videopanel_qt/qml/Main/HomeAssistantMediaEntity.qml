@@ -179,8 +179,7 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.alignment: Qt.AlignVCenter
-            spacing: entityContainer.spacing
-            
+            spacing: entityContainer.spacing            
             // Title text (optional, e.g., "Now Playing")
             Text {
                 id: titleText
@@ -273,12 +272,6 @@ Rectangle {
                         easing.type: Easing.OutQuad
                     }
                 }
-            }
-            
-            // Spacer to push content to top when no title
-            Item {
-                Layout.fillHeight: true
-                visible: !titleText.visible
             }
         }
     }

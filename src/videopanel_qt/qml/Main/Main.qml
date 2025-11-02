@@ -111,6 +111,28 @@ Window {
         }
     }
 
+    // Previous video shortcut (Left Arrow)
+    Shortcut {
+        sequence: "Left"
+        onActivated: {
+            if (typeof mediaHandler !== "undefined") {
+                console.log("Previous video requested via keyboard")
+                mediaHandler.previousVideo()
+            }
+        }
+    }
+    
+    // Next video shortcut (Right Arrow)
+    Shortcut {
+        sequence: "Right"
+        onActivated: {
+            if (typeof mediaHandler !== "undefined") {
+                console.log("Next video requested via keyboard")
+                mediaHandler.nextVideo()
+            }
+        }
+    }
+
     // Close application in fullscreen mode with specific key combinations
     Shortcut {
         sequences: [ StandardKey.Cancel, StandardKey.Quit ]
@@ -155,6 +177,26 @@ Window {
             themeToast.show()
             event.accepted = true
             return
+        }
+        
+        // Previous video (Left Arrow)
+        if (event.key === Qt.Key_Left && event.modifiers === Qt.NoModifier) {
+            if (typeof mediaHandler !== "undefined") {
+                console.log("Previous video requested via keyboard (fullscreen)")
+                mediaHandler.previousVideo()
+                event.accepted = true
+                return
+            }
+        }
+        
+        // Next video (Right Arrow)
+        if (event.key === Qt.Key_Right && event.modifiers === Qt.NoModifier) {
+            if (typeof mediaHandler !== "undefined") {
+                console.log("Next video requested via keyboard (fullscreen)")
+                mediaHandler.nextVideo()
+                event.accepted = true
+                return
+            }
         }
         
         if (mainWindow.isFullScreen) {

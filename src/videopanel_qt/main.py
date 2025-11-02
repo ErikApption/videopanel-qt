@@ -86,10 +86,11 @@ class PlaylistInfo(QObject):
             self._current_item_title = truncated_title
             self.currentItemTitleChanged.emit()
 
-class MediaEventHandler:
+class MediaEventHandler(QObject):
     """Handles media player events from QML"""
     
     def __init__(self, playlist_info: PlaylistInfo, debug_mode: bool = False):
+        super().__init__()
         self.media_player = None
         self.playlist_manager = None
         self.current_playlist_items = []
@@ -261,6 +262,16 @@ class MediaEventHandler:
             
             self.load_video_item(prev_item)
             # Title will be updated in on_media_status_changed() when status becomes LoadedMedia
+    
+    @Slot()
+    def nextVideo(self):
+        """QML-callable slot for next video"""
+        self.next_video()
+    
+    @Slot()
+    def previousVideo(self):
+        """QML-callable slot for previous video"""
+        self.previous_video()
     
     def connect_media_player(self, media_player):
         """Connect to the media player signals"""
@@ -590,6 +601,9 @@ def main():
     
     # Make playlist info available to QML
     engine.rootContext().setContextProperty("playlistInfo", playlist_info)
+    
+    # Make media handler available to QML for keyboard navigation
+    engine.rootContext().setContextProperty("mediaHandler", media_handler)
     
     # Make entity manager available to QML
     engine.rootContext().setContextProperty("entityManager", entity_manager)

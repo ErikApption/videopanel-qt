@@ -103,6 +103,10 @@ class MediaEventHandler(QObject):
         self.load_timeout_duration = 10000  # 10 seconds timeout for loading
         self.retry_count = 0  # Track retry attempts for current video
         self.max_retries = 2  # Maximum retries for a video before skipping
+        
+        # Title synchronization state
+        self.loading_video_index = -1  # Index of video currently being loaded
+        self.confirmed_video_index = -1  # Index of video that successfully loaded
     
     def set_playlist_manager(self, playlist_manager: PlaylistManager):
         """Set the playlist manager for this handler."""
@@ -115,6 +119,10 @@ class MediaEventHandler(QObject):
         self.current_playlist_items = items
         self.current_playlist_name = playlist_name
         self.current_video_index = 0
+        
+        # Reset synchronization state
+        self.loading_video_index = -1
+        self.confirmed_video_index = -1
         
         # Update the QML-exposed playlist info
         self.playlist_info.setPlaylistName(playlist_name)
@@ -134,7 +142,6 @@ class MediaEventHandler(QObject):
                 print(f"[DEBUG] Stopped current video due to playlist change")
         
         # Load the first video if available
-        # Title will be updated in on_media_status_changed() when LoadedMedia is reached
         if items and self.media_player:
             self.load_video_item(items[0])
     
@@ -157,6 +164,14 @@ class MediaEventHandler(QObject):
             self.media_player.setSource(QUrl())
             if self.debug_mode:
                 print(f"[DEBUG] Cleared media source to reset decoder")
+            
+            # Update loading state BEFORE attempting to load
+            # This tracks which video we're attempting to load
+            self.loading_video_index = self.current_video_index
+            
+            # Update title immediately to keep UI in sync
+            # This ensures title changes even if video fails to load
+            self._update_title_for_index(self.current_video_index)
             
             if video_item.is_file():
                 video_path = video_item.local_path or video_item.video_uri
@@ -194,9 +209,6 @@ class MediaEventHandler(QObject):
             # Start timeout timer to handle problematic files
             if self.load_timeout_timer:
                 self.load_timeout_timer.start(self.load_timeout_duration)
-
-            # DO NOT update title here - wait until LoadedMedia status to confirm video is playable
-            # Title will be updated in on_media_status_changed() when status becomes LoadedMedia
     
     def _validate_video_file(self, video_path: str) -> bool:
         """Validate a video file before attempting to load it."""
@@ -232,6 +244,24 @@ class MediaEventHandler(QObject):
             self.logger.error(f"Error validating video file {video_path}: {e}")
             return False
     
+    def _update_title_for_index(self, index: int):
+        """
+        Update the displayed title for the given playlist index.
+        This is called immediately when loading starts to keep UI in sync.
+        """
+        if self.playlist_manager and 0 <= index < len(self.current_playlist_items):
+            title = self.playlist_manager.get_playlist_item_title(index)
+            self.playlist_info.setCurrentItemTitle(title)
+            if self.debug_mode:
+                print(f"[DEBUG] Updated title to: {title} (index: {index})")
+        else:
+            # Fallback if playlist manager not available
+            if 0 <= index < len(self.current_playlist_items):
+                title = self.current_playlist_items[index].get_title()
+                self.playlist_info.setCurrentItemTitle(title)
+                if self.debug_mode:
+                    print(f"[DEBUG] Updated title (fallback) to: {title} (index: {index})")
+    
     def is_video_file_valid(self, video_path: str) -> bool:
         """Public method to check if a video file is valid - can be used by playlist manager"""
         return self._validate_video_file(video_path)
@@ -249,7 +279,6 @@ class MediaEventHandler(QObject):
                 print(f"[DEBUG] Switching to next video: {next_item.get_title()}")
             
             self.load_video_item(next_item)
-            # Title will be updated in on_media_status_changed() when status becomes LoadedMedia
     
     def previous_video(self):
         """Move to the previous video in the current playlist."""
@@ -261,7 +290,6 @@ class MediaEventHandler(QObject):
                 print(f"[DEBUG] Switching to previous video: {prev_item.get_title()}")
             
             self.load_video_item(prev_item)
-            # Title will be updated in on_media_status_changed() when status becomes LoadedMedia
     
     @Slot()
     def nextVideo(self):
@@ -413,12 +441,18 @@ class MediaEventHandler(QObject):
             # Reset retry counter on successful load
             self.retry_count = 0
             
-            # NOW update the title - only when we know the media is valid and loaded
-            if self.playlist_manager:
-                title = self.playlist_manager.get_playlist_item_title(self.current_video_index)
-                self.playlist_info.setCurrentItemTitle(title)
-                if self.debug_mode:
-                    print(f"[DEBUG] Updated display title to: {title}")
+            # CONFIRM the title for this index
+            # The title was already updated in load_video_item(), but now we confirm it's valid
+            self.confirmed_video_index = self.loading_video_index
+            
+            if self.debug_mode:
+                print(f"[DEBUG] Confirmed video index {self.confirmed_video_index} successfully loaded")
+                if self.loading_video_index != self.current_video_index:
+                    print(f"[DEBUG] WARNING: Loading index ({self.loading_video_index}) != current index ({self.current_video_index})")
+            
+            # Verify title is still correct (in case of rapid changes)
+            if self.loading_video_index == self.current_video_index:
+                self._update_title_for_index(self.current_video_index)
             
             # Automatically start playback when media is loaded
             if self.media_player:

@@ -100,6 +100,16 @@ Window {
         sequences: [ "Ctrl+D" ]
         onActivated: mainWindow.debug = !mainWindow.debug
     }
+    
+    // Theme toggle shortcut
+    Shortcut {
+        sequence: "T"
+        onActivated: {
+            console.log("Toggling theme from " + Theme.mode + " to " + (Theme.mode === "dark" ? "light" : "dark"))
+            Theme.toggleTheme()
+            themeToast.show()
+        }
+    }
 
     // Close application in fullscreen mode with specific key combinations
     Shortcut {
@@ -138,6 +148,15 @@ Window {
     
     // Universal key handler for any key press in fullscreen mode
     Keys.onPressed: function(event) {
+        // Theme toggle shortcut (T key)
+        if (event.key === Qt.Key_T && event.modifiers === Qt.NoModifier) {
+            console.log("Toggling theme from " + Theme.mode + " to " + (Theme.mode === "dark" ? "light" : "dark"))
+            Theme.toggleTheme()
+            themeToast.show()
+            event.accepted = true
+            return
+        }
+        
         if (mainWindow.isFullScreen) {
             console.log("Key pressed in fullscreen mode (" + event.key + "), closing application")
             event.accepted = true
@@ -175,6 +194,8 @@ Window {
         // - Suppressed Qt multimedia logging noise
     }
 
+    // Removed: Blur and effect capture sources
+
     // Mouse area for fullscreen mode - click anywhere to close
     MouseArea {
         anchors.fill: parent
@@ -205,6 +226,7 @@ Window {
             // Top overlay box
             Rectangle {
                 id: topOverlay
+                z: 1 // ensure overlay is above the video
                 anchors.top: parent.top
                 anchors.left: parent.left
                 anchors.right: parent.right
@@ -269,6 +291,7 @@ Window {
             // Bottom overlay box
             Rectangle {
                 id: bottomOverlay
+                z: 1 // ensure overlay is above the video
                 anchors.bottom: parent.bottom
                 anchors.left: parent.left
                 anchors.right: parent.right
@@ -328,7 +351,7 @@ Window {
                     }
                 }
             }
-        }
+        }        
 
         // Status information
         Text {
@@ -436,6 +459,71 @@ Window {
                     
                     return info;
                 }
+            }
+        }
+        
+        // Debug: Theme indicator
+        Rectangle {
+            id: themeIndicator
+            visible: mainWindow.debug
+            color: Theme.overlayBackground
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 10
+            width: themeText.width + 20
+            height: themeText.height + 20
+            radius: 5
+            border.width: 2
+            border.color: Theme.mode === "dark" ? "#FFFFFF" : "#000000"
+            
+            Text {
+                id: themeText
+                anchors.centerIn: parent
+                color: Theme.textPrimary
+                font.family: Theme.family
+                font.pixelSize: Theme.uiSize
+                font.bold: true
+                text: "Theme: " + Theme.mode.charAt(0).toUpperCase() + Theme.mode.slice(1) + "\n(Press 'T' to toggle)"
+            }
+        }
+        
+        // Theme change toast notification
+        Rectangle {
+            id: themeToast
+            visible: false
+            anchors.centerIn: parent
+            width: toastText.width + 40
+            height: toastText.height + 20
+            radius: 10
+            color: Theme.mode === "dark" ? "#CC000000" : "#CCFFFFFF"
+            border.width: 2
+            border.color: Theme.textPrimary
+            
+            Text {
+                id: toastText
+                anchors.centerIn: parent
+                color: Theme.textPrimary
+                font.family: Theme.family
+                font.pixelSize: Math.round(Theme.valueSize * 0.8)
+                font.bold: true
+                text: "Switched to " + Theme.mode + " theme"
+            }
+            
+            Timer {
+                id: toastTimer
+                interval: 2000
+                repeat: false
+                onTriggered: themeToast.visible = false
+            }
+            
+            function show() {
+                visible = true
+                toastTimer.restart()
+            }
+            
+            // Fade out animation
+            Behavior on visible {
+                NumberAnimation { duration: 300 }
             }
         }
     }

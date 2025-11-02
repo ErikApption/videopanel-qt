@@ -7,14 +7,17 @@
   StartTime: "14:00"
   Videos:
     - waterdrop.mp4
+    - flowers.mp4
 
 - Name: Evening
   StartTime: sunset-01:00:00
   NotAfter: "18:00"
   Videos:
     - waterdrop.mp4
+    - flowers.mp4
 
 - Name: Night
   StartTime: sunset+01:00:00
   Videos:
     - waterdrop.mp4
+    - flowers.mp4

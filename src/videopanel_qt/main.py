@@ -138,11 +138,24 @@ class MediaEventHandler:
             self.load_video_item(items[0])
     
     def load_video_item(self, video_item: VideoItem):
-        """Load a video item into the media player."""
+        """Load a video item into the media player with proper cleanup."""
         if self.media_player and video_item:
             # Stop any existing timeout timer
             if self.load_timeout_timer and self.load_timeout_timer.isActive():
                 self.load_timeout_timer.stop()
+            
+            # IMPORTANT: Properly stop and reset media player before loading new source
+            # This prevents decoder state corruption when transitioning between videos
+            if self.media_player.playbackState() != QMediaPlayer.PlaybackState.StoppedState:
+                self.media_player.stop()
+                if self.debug_mode:
+                    print(f"[DEBUG] Stopped previous video before loading new source")
+            
+            # Clear the current source to reset decoder state
+            # This ensures clean transition between videos
+            self.media_player.setSource(QUrl())
+            if self.debug_mode:
+                print(f"[DEBUG] Cleared media source to reset decoder")
             
             if video_item.is_file():
                 video_path = video_item.local_path or video_item.video_uri

@@ -107,6 +107,12 @@ class MediaEventHandler(QObject):
         # Title synchronization state
         self.loading_video_index = -1  # Index of video currently being loaded
         self.confirmed_video_index = -1  # Index of video that successfully loaded
+
+        # Playback progress watchdog to detect silent failures
+        self.progress_watchdog_timer = None
+        self.progress_watchdog_ms = 4000  # 4 seconds to observe playback progress
+        self._position_progress_seen = False
+        self._position_at_load = -1
     
     def set_playlist_manager(self, playlist_manager: PlaylistManager):
         """Set the playlist manager for this handler."""
@@ -209,6 +215,8 @@ class MediaEventHandler(QObject):
             # Start timeout timer to handle problematic files
             if self.load_timeout_timer:
                 self.load_timeout_timer.start(self.load_timeout_duration)
+            # Start progress watchdog to catch silent failures
+            self._start_progress_watchdog()
     
     def _validate_video_file(self, video_path: str) -> bool:
         """Validate a video file before attempting to load it."""
@@ -307,11 +315,19 @@ class MediaEventHandler(QObject):
         if media_player:
             media_player.errorOccurred.connect(self.on_error_occurred)
             media_player.mediaStatusChanged.connect(self.on_media_status_changed)
+            # Observe playback to detect silent failures
+            media_player.positionChanged.connect(self.on_position_changed)
+            media_player.playbackStateChanged.connect(self.on_playback_state_changed)
             
             # Set up load timeout timer
             self.load_timeout_timer = QTimer()
             self.load_timeout_timer.setSingleShot(True)
             self.load_timeout_timer.timeout.connect(self._on_load_timeout)
+
+            # Set up progress watchdog timer
+            self.progress_watchdog_timer = QTimer()
+            self.progress_watchdog_timer.setSingleShot(True)
+            self.progress_watchdog_timer.timeout.connect(self._on_progress_watchdog_timeout)
     
     def play_video(self):
         """Start video playback"""
@@ -342,64 +358,122 @@ class MediaEventHandler(QObject):
         """Handle media player errors"""
         error_msg = f"[Python] Media error occurred: {error} - {error_string}"
         self.logger.error(error_msg)
-        
+        # Cancel any pending watchdog since we've received an explicit error
+        self._cancel_progress_watchdog()
+
         # Handle different error types with appropriate actions
         if error == QMediaPlayer.Error.ResourceError:
             self.logger.error("[Python] Resource error: Media file missing or inaccessible")
-            self._handle_invalid_media()
+            self._handle_invalid_media(fatal=False)
         elif error == QMediaPlayer.Error.FormatError:
             self.logger.error("[Python] Format error: Media format not supported or file corrupted")
-            self._handle_invalid_media()
+            # Unsupported codec/format is a fatal condition for this item; skip immediately, no retries
+            self._handle_invalid_media(fatal=True)
         elif error == QMediaPlayer.Error.NetworkError:
             self.logger.error("[Python] Network error: Problem with network connection")
-            self._handle_invalid_media()
+            self._handle_invalid_media(fatal=False)
         elif error == QMediaPlayer.Error.AccessDeniedError:
             self.logger.error("[Python] Access denied: Permission error accessing the media")
-            self._handle_invalid_media()
+            # Access denied won't recover by retrying
+            self._handle_invalid_media(fatal=True)
         else:
             self.logger.error(f"[Python] Unknown error type: {error}")
-            self._handle_invalid_media()
+            self._handle_invalid_media(fatal=False)
     
-    def _handle_invalid_media(self):
-        """Handle invalid media by retrying or moving to next video"""
-        self.logger.info("[Python] Handling invalid media - checking retry count")
+    def _handle_invalid_media(self, fatal: bool = False):
+        """Handle invalid media by retrying or moving to next video.
+        
+        Args:
+            fatal: If True, do not retry this item (e.g., unsupported codec/format). Skip immediately.
+        """
+        self.logger.info("[Python] Handling invalid media - checking retry count (%s)", "fatal" if fatal else "non-fatal")
         
         # Stop the timeout timer if running
         if self.load_timeout_timer and self.load_timeout_timer.isActive():
             self.load_timeout_timer.stop()
-        
+        # Cancel progress watchdog if running
+        self._cancel_progress_watchdog()
+
         # Check if we should retry (file might have been temporarily locked/writing)
-        if self.retry_count < self.max_retries:
+        if not fatal and self.retry_count < self.max_retries:
             self.retry_count += 1
             self.logger.warning(
                 f"[Python] Retrying video (attempt {self.retry_count}/{self.max_retries}) "
                 "- file may have been temporarily locked or incomplete"
             )
-            
-            # Wait a moment before retrying (give file time to finish writing)
-            if self.load_timeout_timer:
-                # Use a shorter delay for retry
-                QTimer.singleShot(1000, self._retry_current_video)
-                if self.debug_mode:
-                    print(f"[DEBUG] Waiting 1 second before retry attempt {self.retry_count}")
+            QTimer.singleShot(1000, self._retry_current_video)
+            if self.debug_mode:
+                print(f"[DEBUG] Waiting 1 second before retry attempt {self.retry_count}")
             return
-        
-        # Max retries reached, reset counter and skip to next video
+
+        # Max retries reached or fatal condition, reset counter and skip to next video
         self.logger.warning(
-            f"[Python] Max retries ({self.max_retries}) reached for current video"
+            f"[Python] Max retries ({self.max_retries}) reached for current video" if not fatal else "[Python] Fatal media error - skipping current video"
         )
         self.retry_count = 0  # Reset for next video
-        
+
         # If we have a playlist, try to move to the next video
         if self.current_playlist_items and len(self.current_playlist_items) > 1:
             self.logger.info("[Python] Skipping to next video in playlist")
             self.next_video()
         else:
-            # No other videos available, stop playback and show error state
+            # No other videos available, stop playback
             self.logger.warning("[Python] No alternative videos available")
             if self.media_player:
                 self.media_player.stop()
-                # Optionally set a placeholder or default video here
+                
+    def _start_progress_watchdog(self):
+        """Start a short timer to ensure playback makes progress; otherwise treat as failure."""
+        if not self.media_player or not self.progress_watchdog_timer:
+            return
+        if self.progress_watchdog_timer.isActive():
+            self.progress_watchdog_timer.stop()
+        try:
+            self._position_at_load = int(self.media_player.position())
+        except Exception:
+            self._position_at_load = -1
+        self._position_progress_seen = False
+        self.progress_watchdog_timer.start(self.progress_watchdog_ms)
+        if self.debug_mode:
+            print(f"[DEBUG] Started progress watchdog ({self.progress_watchdog_ms} ms), position at load: {self._position_at_load}")
+
+    def _cancel_progress_watchdog(self):
+        if self.progress_watchdog_timer and self.progress_watchdog_timer.isActive():
+            self.progress_watchdog_timer.stop()
+            if self.debug_mode:
+                print("[DEBUG] Canceled progress watchdog")
+
+    def _on_progress_watchdog_timeout(self):
+        """If no playback progress observed soon after load, treat as fatal invalid media."""
+        if self._position_progress_seen:
+            return
+        self.logger.warning("[Python] Playback progress watchdog triggered - assuming silent failure")
+        # Treat as fatal to avoid useless retries on unsupported codec/format
+        self._handle_invalid_media(fatal=True)
+
+    def on_position_changed(self, position: int):
+        """Observe playback position to cancel watchdog when progress is seen."""
+        try:
+            pos = int(position)
+        except Exception:
+            pos = -1
+        if self._position_at_load >= 0 and pos > self._position_at_load:
+            if not self._position_progress_seen:
+                self._position_progress_seen = True
+                if self.debug_mode:
+                    print(f"[DEBUG] Playback progress observed (pos {pos} > {self._position_at_load})")
+                self._cancel_progress_watchdog()
+
+    def on_playback_state_changed(self, state):
+        """Optional hook: debug log playback state transitions."""
+        if self.debug_mode:
+            try:
+                state_name = {QMediaPlayer.PlaybackState.PlayingState: 'Playing',
+                              QMediaPlayer.PlaybackState.PausedState: 'Paused',
+                              QMediaPlayer.PlaybackState.StoppedState: 'Stopped'}.get(state, str(state))
+                print(f"[DEBUG] Playback state changed: {state_name}")
+            except Exception:
+                pass
     
     def _retry_current_video(self):
         """Retry loading the current video after a brief delay"""
@@ -437,6 +511,8 @@ class MediaEventHandler(QObject):
             # Stop the timeout timer since media loaded successfully
             if self.load_timeout_timer and self.load_timeout_timer.isActive():
                 self.load_timeout_timer.stop()
+            # Cancel watchdog once media is ready
+            self._cancel_progress_watchdog()
             
             # Reset retry counter on successful load
             self.retry_count = 0
@@ -463,9 +539,13 @@ class MediaEventHandler(QObject):
             if self.load_timeout_timer:
                 self.load_timeout_timer.start(5000)
                 self.logger.debug("[Python] Started load timeout timer (5s)")
+            # Ensure watchdog is running during load
+            self._start_progress_watchdog()
         elif status == QMediaPlayer.MediaStatus.InvalidMedia:
             self.logger.warning("[Python] Invalid media detected - file format unsupported or corrupted")
-            self._handle_invalid_media()
+            # Treat as fatal: skip immediately to keep UI and playback in sync
+            self._cancel_progress_watchdog()
+            self._handle_invalid_media(fatal=True)
         elif status == QMediaPlayer.MediaStatus.StalledMedia:
             self.logger.warning("[Python] Media playback stalled - possible corruption or incomplete file")
             # Give it a moment to recover before taking action

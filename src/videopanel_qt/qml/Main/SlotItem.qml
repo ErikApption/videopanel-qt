@@ -33,6 +33,21 @@ Item {
         return slotIndex >= 0 && slotIndex < arr.length ? arr[slotIndex] : null;
     }
 
+    // Use Qt's built-in color utility to darken colors when the light theme is active.
+    // Qt.darker(color, factor) is preferred over manual hex parsing.
+    function _maybeDarkenColor(col) {
+        if (!col) return col;
+        try {
+            if (Theme && Theme.mode === 'light') {
+                // factor > 1.0 darkens; 1.2 ~= 20% darker which is similar to prior behaviour
+                return Qt.darker(col, 1.2);
+            }
+        } catch (e) {
+            return col;
+        }
+        return col;
+    }
+
     // Home Assistant entity view (bind directly to live QObject)
     HomeAssistantEntity {
         anchors.top: parent.top
@@ -109,11 +124,7 @@ Item {
             return s && s.props && s.props.entityIcon ? String(s.props.entityIcon) : "";
         }
         
-        valueColor: {
-            const s = getSlot();
-            // Try to get from entity object for reactive updates, fallback to Theme default
-            return _obj && _obj.valueColor ? _obj.valueColor : Theme.valueDefault;
-        }
+        valueColor: _maybeDarkenColor(_obj && _obj.valueColor ? _obj.valueColor : Theme.valueDefault)
         
         // Debug logging for entity property changes
         onEntityTitleChanged: {
@@ -178,7 +189,7 @@ Item {
         
         entityIcon: _obj ? _obj.entityIcon : ""
         entityPicture: _obj ? _obj.entityPicture : ""
-        valueColor: _obj ? _obj.valueColor : Theme.valueDefault
+    valueColor: _maybeDarkenColor(_obj ? _obj.valueColor : Theme.valueDefault)
         
         // Optional custom image size from slot props
         imageSize: {
@@ -235,15 +246,9 @@ Item {
         
         // Artist and song colors are now automatically derived from entityPicture
         // But can still be overridden via slot props if needed
-        artistColor: {
-            const s = getSlot();
-            return s && s.props && s.props.artistColor ? String(s.props.artistColor) : "#ffe2e2ff";
-        }
+        artistColor: _maybeDarkenColor((function(){ const s = getSlot(); return s && s.props && s.props.artistColor ? String(s.props.artistColor) : "#ffe2e2ff"; })())
         
-        songColor: {
-            const s = getSlot();
-            return s && s.props && s.props.songColor ? String(s.props.songColor) : Theme.valueDefault;
-        }
+        songColor: _maybeDarkenColor((function(){ const s = getSlot(); return s && s.props && s.props.songColor ? String(s.props.songColor) : Theme.valueDefault; })())
     
     }
 

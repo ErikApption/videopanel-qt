@@ -70,13 +70,30 @@ class EntityData(QObject):
     
     @entityValue.setter
     def entityValue(self, value):
-        # Debug logging to track when values are being cleared
+        # Debug logging to track when values are being cleared (only for unexpected cases)
         if self._entity_value and not value:
-            import traceback
-            logging.getLogger(__name__).warning(
-                f"EntityValue being cleared for {self._entity_id}: '{self._entity_value}' -> '{value}'\n" +
-                ''.join(traceback.format_stack()[-5:-1])
+            # Skip warning for expected transient/clearing scenarios
+            entity_id = str(self._entity_id).lower()
+            current_value = str(self._entity_value).lower()
+            
+            # Expected scenarios to ignore:
+            # 1. Media player attributes often clear when playback stops
+            # 2. "Loading..." or similar placeholders being replaced
+            # 3. Attributes on media_player, sensor, or other dynamic entities
+            is_expected_clear = (
+                'media_player.' in entity_id or
+                'loading' in current_value or
+                'unavailable' in current_value or
+                'unknown' in current_value or
+                '.attribute.' in entity_id  # Any attribute path can legitimately clear
             )
+            
+            if not is_expected_clear:
+                import traceback
+                logging.getLogger(__name__).warning(
+                    f"EntityValue being cleared for {self._entity_id}: '{self._entity_value}' -> '{value}'\n" +
+                    ''.join(traceback.format_stack()[-5:-1])
+                )
         self._set_property('_entity_value', value, self.entityValueChanged)
     
     @Property(str, notify=entityIconChanged)

@@ -19,6 +19,9 @@ os.environ["QT_LOGGING_RULES"] = (
     "qt.multimedia.mediaformat*=false;"
     "default=true"
 )
+# Suppress FFmpeg's internal warnings/errors that leak through to stderr
+# This reduces noise from corrupted/partial video files during playlist changes
+os.environ["FFREPORT"] = "level=fatal"  # Only show fatal FFmpeg errors
 os.environ["QT_QPA_PLATFORM"] = os.environ.get("QT_QPA_PLATFORM", "wayland;xcb")  # Ensure proper platform
 
 from PySide6.QtGui import QGuiApplication
@@ -356,9 +359,20 @@ class MediaEventHandler:
             if self.media_player:
                 self.logger.info("[Python] Starting automatic playback...")
                 self.media_player.play()
+        elif status == QMediaPlayer.MediaStatus.LoadingMedia:
+            # Start timeout timer when media begins loading (5 second timeout)
+            if self.load_timeout_timer:
+                self.load_timeout_timer.start(5000)
+                self.logger.debug("[Python] Started load timeout timer (5s)")
         elif status == QMediaPlayer.MediaStatus.InvalidMedia:
             self.logger.warning("[Python] Invalid media detected - file format unsupported or corrupted")
             self._handle_invalid_media()
+        elif status == QMediaPlayer.MediaStatus.StalledMedia:
+            self.logger.warning("[Python] Media playback stalled - possible corruption or incomplete file")
+            # Give it a moment to recover before taking action
+            if self.load_timeout_timer and not self.load_timeout_timer.isActive():
+                self.load_timeout_timer.start(3000)
+                self.logger.debug("[Python] Started stall recovery timer (3s)")
         elif status == QMediaPlayer.MediaStatus.EndOfMedia:
             self.logger.info("[Python] Playback finished - media reached the end")
             # Move to next video in playlist

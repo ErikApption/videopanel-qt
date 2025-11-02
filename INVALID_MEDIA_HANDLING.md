@@ -4,13 +4,15 @@
 When the MediaPlayer encounters invalid video files, users experience:
 - Verbose Qt multimedia error messages like "Your platform doesn't support hardware accelerated AV1 decoding"
 - "Get current frame error" messages flooding the console
+- FFmpeg decoder errors: "Packet corrupt", "Invalid NAL unit size", "missing picture in access unit", "partial file"
 - Poor user experience with unclear error handling
 - Potential application hanging on severely corrupted files
+- Errors when files are being written/copied while accessed by the player
 
 ## Solutions Implemented
 
 ### 1. Qt Logging Suppression
-**File**: `src/videopanel_qt/main.py` (lines 12-18)
+**File**: `src/videopanel_qt/main.py` (lines 12-21)
 
 Added Qt environment variables to suppress verbose multimedia logging:
 ```python
@@ -20,10 +22,15 @@ os.environ["QT_LOGGING_RULES"] = (
     "qt.multimedia.mediaformat*=false;"
     "default=true"
 )
+# Suppress FFmpeg's internal warnings/errors that leak through to stderr
+# This reduces noise from corrupted/partial video files during playlist changes
+os.environ["FFREPORT"] = "level=fatal"  # Only show fatal FFmpeg errors
 ```
 
 **Benefits**:
 - Eliminates noisy "AV1 decoding" and "Get current frame error" messages
+- Suppresses FFmpeg decoder warnings about packet corruption, NAL unit errors
+- Reduces stderr noise from "partial file" and "stream offset" messages
 - Keeps application logs clean and focused
 - Maintains important error information while hiding implementation details
 
@@ -77,6 +84,8 @@ os.environ["QT_LOGGING_RULES"] = (
 - Uses debug logging for status changes (reduces console noise)
 - Automatically handles `InvalidMedia` status
 - Stops timeout timer on successful media loading
+- **NEW**: Detects and handles `StalledMedia` status (corrupted/incomplete files)
+- **NEW**: Starts timeout timer on `LoadingMedia` to catch hanging operations
 - Improved logging consistency throughout
 
 ### 6. Public API for Validation
@@ -86,6 +95,43 @@ Added `is_video_file_valid()` method:
 - Public interface for playlist manager to validate files
 - Can be used for batch validation of playlist items
 - Enables proactive filtering of invalid files
+
+## Common FFmpeg Errors and Their Causes
+
+### Packet Corruption Errors
+```
+[mov,mp4,m4a,3gp,3g2,mj2 @ 0x...] Packet corrupt (stream = 0, dts = ...)
+```
+**Cause**: Video file data integrity issue - usually from:
+- File being accessed while still being written/copied
+- Incomplete download or interrupted transfer
+- Disk corruption or bad sectors
+- File format incompatibility
+
+**Resolution**: Application automatically skips to next video via `_handle_invalid_media()`
+
+### NAL Unit Errors  
+```
+[h264 @ 0x...] Invalid NAL unit size (...> ...)
+[h264 @ 0x...] missing picture in access unit with size ...
+```
+**Cause**: H.264 video stream contains malformed Network Abstraction Layer units
+- Corrupted video encoder output
+- Truncated or modified video file
+- Codec incompatibility or version mismatch
+
+**Resolution**: FFmpeg errors are now suppressed via `FFREPORT=level=fatal`
+
+### Partial File Errors
+```
+[mov,mp4,m4a,3gp,3g2,mj2 @ 0x...] stream 0, offset 0x...: partial file
+```
+**Cause**: Container format indicates more data than available
+- File transfer interrupted mid-operation
+- Video file accessed during encoding/writing
+- Filesystem issues or disk full during write
+
+**Resolution**: Timeout mechanism triggers skip to next video
 
 ## Usage Impact
 

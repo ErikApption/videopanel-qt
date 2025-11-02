@@ -774,6 +774,23 @@ def main():
         print("[Python] Error: PlaylistManager initialization failed.")
         sys.exit(2)
 
+    # Log the playlist schedule with per-item details at startup
+    try:
+        from datetime import datetime
+        today_str = datetime.now().astimezone().strftime("%Y-%m-%d")
+        detailed_lines = playlist_manager.get_detailed_daily_schedule_lines()
+        if detailed_lines:
+            logger.info(f"Playlist schedule for today ({today_str}):")
+            for line in detailed_lines:
+                logger.info(line)
+        else:
+            # Fallback to next 24h window if today's list appears empty
+            logger.info("No playlists scheduled for the remainder of today; showing next 24h schedule:")
+            for line in playlist_manager.get_detailed_next_24h_schedule_lines():
+                logger.info(line)
+    except Exception as e:
+        logger.debug(f"Failed to log detailed schedule: {e}")
+
     # Verify that a current playlist and items are available; otherwise exit with an error code
     items = playlist_manager.get_current_playlist_items()
     if not items:

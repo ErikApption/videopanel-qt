@@ -849,3 +849,186 @@ class PlaylistManager(QObject):
         """Cleanup when the PlaylistManager is destroyed."""
         self.cleanup()
 
+    # -------- Convenience helpers for logging/UX ---------
+    def get_daily_schedule_summary(self, day: Optional[datetime] = None) -> list[str]:
+        """
+        Build a human-friendly summary of the playlists scheduled for the given local day.
+
+        Args:
+            day: Local day as a datetime; if None, use current local day. Timezone info
+                 on the provided datetime will be respected; if naive, treated as local.
+
+        Returns:
+            List of strings, one per scheduled playlist on that day, ordered by start time.
+            Example item: "09:00 - Morning (2 items)"
+        """
+        if not self.playlist_schedule or not self.playlist_schedule.schedule:
+            return []
+
+        # Determine target local date
+        if day is None:
+            local_now = datetime.now().astimezone()
+        else:
+            # Normalize to local tz
+            if day.tzinfo is None:
+                local_now = day.astimezone() if hasattr(day, 'astimezone') else datetime.now().astimezone()
+            else:
+                local_now = day.astimezone()
+        target_date = local_now.date()
+
+        # Sort by actual start time ascending
+        playlists = sorted(
+            (p for p in self.playlist_schedule.schedule if p.actual_start_time is not None),
+            key=lambda p: p.actual_start_time  # UTC
+        )
+
+        lines: list[str] = []
+        for p in playlists:
+            try:
+                local_dt = p.actual_start_time.astimezone() if p.actual_start_time.tzinfo else p.actual_start_time
+            except Exception:
+                local_dt = p.actual_start_time
+            if local_dt.date() != target_date:
+                continue
+            count = len(p.video_items) if p.video_items is not None else 0
+            lines.append(f"{local_dt.strftime('%H:%M')} - {p.name} ({count} items)")
+
+        return lines
+
+    def get_next_24h_schedule_summary(self) -> list[str]:
+        """
+        Build a human-friendly summary for the next 24 hours from now (local),
+        useful when the current day straddles midnight boundaries.
+
+        Returns:
+            List of strings ordered by start time, including entries that start within
+            the next 24 hours window from now.
+        """
+        if not self.playlist_schedule or not self.playlist_schedule.schedule:
+            return []
+
+        now_utc = datetime.now(timezone.utc)
+        end_utc = now_utc + timedelta(days=1)
+
+        entries = []
+        for p in self.playlist_schedule.schedule:
+            if not p.actual_start_time:
+                continue
+            start = p.actual_start_time
+            # Include any start between now and +24h (inclusive of wrap-around handled by schedule generation)
+            if now_utc <= start <= end_utc:
+                try:
+                    local_dt = start.astimezone()
+                except Exception:
+                    local_dt = start
+                count = len(p.video_items) if p.video_items is not None else 0
+                entries.append((start, f"{local_dt.strftime('%Y-%m-%d %H:%M')} - {p.name} ({count} items)"))
+
+        # Order by UTC start time
+        entries.sort(key=lambda t: t[0])
+        return [e[1] for e in entries]
+
+    def get_detailed_daily_schedule_lines(self, day: Optional[datetime] = None) -> list[str]:
+        """
+        Build detailed schedule lines for the given local day, including each playlist's
+        start time and all video items with their file name and extracted title.
+
+        Returns a list of lines ready for logging. Example:
+            [
+              "09:00 - Morning (2 items)",
+              "    - waterdrop.mp4 — Morning Video 1",
+              "    - clip2.mp4 — Morning Video 2",
+              "14:00 - Afternoon (1 items)",
+              "    - afternoon.mp4 — Afternoon Video",
+            ]
+        """
+        if not self.playlist_schedule or not self.playlist_schedule.schedule:
+            return []
+
+        # Determine target local date
+        if day is None:
+            local_now = datetime.now().astimezone()
+        else:
+            local_now = day.astimezone() if day.tzinfo else datetime.combine(day.date(), datetime.min.time()).astimezone()
+        target_date = local_now.date()
+
+        # Playlists sorted by start time ascending
+        playlists = sorted(
+            (p for p in self.playlist_schedule.schedule if p.actual_start_time is not None),
+            key=lambda p: p.actual_start_time
+        )
+
+        lines: list[str] = []
+        for p in playlists:
+            try:
+                local_dt = p.actual_start_time.astimezone() if p.actual_start_time.tzinfo else p.actual_start_time
+            except Exception:
+                local_dt = p.actual_start_time
+            if local_dt.date() != target_date:
+                continue
+            count = len(p.video_items) if p.video_items is not None else 0
+            lines.append(f"{local_dt.strftime('%H:%M')} - {p.name} ({count} items)")
+
+            # Add each video's file name and extracted title
+            for vi in (p.video_items or []):
+                file_name = ""
+                try:
+                    if vi.is_file():
+                        lp = vi.local_path or vi.video_uri
+                        file_name = Path(lp).name if lp else ""
+                    else:
+                        parsed = urlparse(vi.video_uri)
+                        file_name = Path(parsed.path).name or vi.video_uri
+                except Exception:
+                    file_name = vi.video_uri
+                title = vi.get_title()
+                lines.append(f"    - {file_name} — {title}")
+
+        return lines
+
+    def get_detailed_next_24h_schedule_lines(self) -> list[str]:
+        """
+        Build detailed schedule lines for the next 24 hours from now (local), including
+        each playlist with its video items.
+        """
+        if not self.playlist_schedule or not self.playlist_schedule.schedule:
+            return []
+
+        now_utc = datetime.now(timezone.utc)
+        end_utc = now_utc + timedelta(days=1)
+        entries: list[tuple[datetime, list[str]]] = []
+
+        for p in self.playlist_schedule.schedule:
+            if not p.actual_start_time:
+                continue
+            start = p.actual_start_time
+            if not (now_utc <= start <= end_utc):
+                continue
+            try:
+                local_dt = start.astimezone()
+            except Exception:
+                local_dt = start
+            count = len(p.video_items) if p.video_items is not None else 0
+            header = f"{local_dt.strftime('%Y-%m-%d %H:%M')} - {p.name} ({count} items)"
+            block = [header]
+            for vi in (p.video_items or []):
+                try:
+                    if vi.is_file():
+                        lp = vi.local_path or vi.video_uri
+                        file_name = Path(lp).name if lp else ""
+                    else:
+                        parsed = urlparse(vi.video_uri)
+                        file_name = Path(parsed.path).name or vi.video_uri
+                except Exception:
+                    file_name = vi.video_uri
+                title = vi.get_title()
+                block.append(f"    - {file_name} — {title}")
+            entries.append((start, block))
+
+        entries.sort(key=lambda t: t[0])
+        # Flatten blocks into lines
+        lines: list[str] = []
+        for _, block in entries:
+            lines.extend(block)
+        return lines
+

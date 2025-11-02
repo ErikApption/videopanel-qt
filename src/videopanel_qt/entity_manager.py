@@ -446,7 +446,6 @@ class EntityManager(QObject):
             self.bottomEntitiesChanged.emit()
         
         self.entitiesChanged.emit()
-        self.logger.info(f"Added entity group to {position} position")
 
         return entity_group
 

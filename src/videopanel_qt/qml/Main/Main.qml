@@ -13,7 +13,7 @@ Window {
     title: "Video Panel"
     property bool debug: false
 
-    property string currentVideo: Qt.resolvedUrl("../../../../flowers.mp4")
+    property string currentVideo: ""
     property bool isFullScreen: visibility === Window.FullScreen
     property string currentPlaylistName: ""
 

@@ -121,6 +121,8 @@ class MediaEventHandler(QObject):
         self.load_timeout_duration = 10000  # 10 seconds timeout for loading
         self.retry_count = 0  # Track retry attempts for current video
         self.max_retries = 2  # Maximum retries for a video before skipping
+        # Single-video override mode (CLI --video)
+        self.single_video_mode = False
         
         # Title synchronization state
         self.loading_video_index = -1  # Index of video currently being loaded
@@ -149,6 +151,11 @@ class MediaEventHandler(QObject):
     
     def on_new_playlist(self, playlist_name: str, items: list[VideoItem]):
         """Handle new playlist activation."""
+        # Ignore playlist updates when in single-video override mode
+        if self.single_video_mode:
+            if self.debug_mode:
+                print(f"[DEBUG] Ignoring playlist '{playlist_name}' due to single-video mode")
+            return
         self.current_playlist_items = items
         self.current_playlist_name = playlist_name
         self.current_video_index = 0
@@ -175,10 +182,38 @@ class MediaEventHandler(QObject):
             self.media_player.stop()
             if self.debug_mode:
                 print(f"[DEBUG] Stopped current video due to playlist change")
-        
-        # Load the first video if available
-        if items and self.media_player:
-            self.load_video_item(items[0])
+
+        # Use the single, unified load path
+        self.load_current_index()
+
+    def enable_single_video_mode(self, video_path: str):
+        """Enable single-video mode and prepare a one-item playlist for unified loading."""
+        self.single_video_mode = True
+        try:
+            item = VideoItem(video_uri=str(video_path))
+        except Exception:
+            item = VideoItem(video_uri=str(video_path))
+        self.current_playlist_items = [item]
+        self.current_playlist_name = "Video"
+        self.current_video_index = 0
+        self.playlist_info.setPlaylistName(self.current_playlist_name)
+        if self.debug_mode:
+            print(f"[DEBUG] Single-video mode enabled for: {video_path}")
+
+    def load_current_index(self):
+        """Load the video at current_video_index using the unified path (also updates the title)."""
+        if not self.media_player:
+            # Will be attempted again after media_player is connected
+            if self.debug_mode:
+                print("[DEBUG] load_current_index skipped: media_player not connected yet")
+            return
+        if not self.current_playlist_items:
+            if self.debug_mode:
+                print("[DEBUG] load_current_index skipped: no current playlist items")
+            return
+        idx = max(0, min(self.current_video_index, len(self.current_playlist_items) - 1))
+        self.current_video_index = idx
+        self.load_video_item(self.current_playlist_items[idx])
     
     def load_video_item(self, video_item: VideoItem):
         """Load a video item into the media player with proper cleanup."""
@@ -310,18 +345,12 @@ class MediaEventHandler(QObject):
         Update the displayed title for the given playlist index.
         This is called immediately when loading starts to keep UI in sync.
         """
-        if self.playlist_manager and 0 <= index < len(self.current_playlist_items):
-            title = self.playlist_manager.get_playlist_item_title(index)
+        if 0 <= index < len(self.current_playlist_items):
+            # Always use the handler's current list to avoid mismatch with manager's internal shuffle
+            title = self.current_playlist_items[index].get_title()
             self.playlist_info.setCurrentItemTitle(title)
             if self.debug_mode:
                 print(f"[DEBUG] Updated title to: {title} (index: {index})")
-        else:
-            # Fallback if playlist manager not available
-            if 0 <= index < len(self.current_playlist_items):
-                title = self.current_playlist_items[index].get_title()
-                self.playlist_info.setCurrentItemTitle(title)
-                if self.debug_mode:
-                    print(f"[DEBUG] Updated title (fallback) to: {title} (index: {index})")
     
     def is_video_file_valid(self, video_path: str) -> bool:
         """Public method to check if a video file is valid - can be used by playlist manager"""
@@ -444,10 +473,17 @@ class MediaEventHandler(QObject):
     
     def load_video(self, video_path):
         """Load a new video file"""
-        if self.media_player:
-            from PySide6.QtCore import QUrl
-            self.media_player.setSource(QUrl.fromLocalFile(video_path))
-            print(f"[Python] Loading video: {video_path}")
+        # Route all loads through the unified path to keep UI/title in sync
+        try:
+            item = VideoItem(video_uri=str(video_path))
+        except Exception:
+            # Fallback to naive construction
+            item = VideoItem(video_uri=str(video_path))
+        self.current_playlist_items = [item]
+        self.current_playlist_name = self.current_playlist_name or "Video"
+        self.current_video_index = 0
+        self.playlist_info.setPlaylistName(self.current_playlist_name)
+        self.load_current_index()
     
     def on_error_occurred(self, error, error_string):
         """Handle media player errors"""
@@ -727,6 +763,18 @@ def main():
     # Create media event handler
     media_handler = MediaEventHandler(playlist_info, args.debug)
     
+    # Determine single-video mode early (before initializing playlist manager)
+    video_path = ""
+    if args.video:
+        if os.path.exists(args.video):
+            video_path = os.path.abspath(args.video)
+            print(f"[Python] Using video file: {video_path}")
+            # Ensure the media handler is primed with single video before playlists initialize
+            media_handler.enable_single_video_mode(video_path)
+        else:
+            print(f"[Python] Error: Video file not found: {args.video}")
+            sys.exit(1)
+
     # Load Home Assistant configuration for sunrise/sunset
     ha_host = None
     ha_api_key = None
@@ -754,11 +802,8 @@ def main():
         base_directory="."
     )
     
-    # Connect playlist manager to media handler and fan-out callback
+    # Connect playlist manager to media handler (registers for playlist changes)
     media_handler.set_playlist_manager(playlist_manager)
-    def _fanout_new_playlist(name: str, items: list[VideoItem]):
-        media_handler.on_new_playlist(name, items)
-    playlist_manager.on_new_playlist(_fanout_new_playlist)
     
     # Load entities from layout configuration
     entity_manager.load_from_layout_config(layout_config)
@@ -815,16 +860,6 @@ def main():
     signal.signal(signal.SIGINT, signal_handler)
     signal.signal(signal.SIGTERM, signal_handler)
 
-    # Set the video file path only if provided via command line; otherwise rely on playlist
-    video_path = ""
-    if args.video:
-        if os.path.exists(args.video):
-            video_path = os.path.abspath(args.video)
-            print(f"[Python] Using video file: {video_path}")
-        else:
-            print(f"[Python] Error: Video file not found: {args.video}")
-            sys.exit(1)
-    
     # Make video path available to QML
     engine.rootContext().setContextProperty("videoFilePath", QUrl.fromLocalFile(video_path).toString() if video_path else "")
     
@@ -889,15 +924,8 @@ def main():
     if media_player:
         print("[Python] Found MediaPlayer, connecting event handlers...")
         media_handler.connect_media_player(media_player)
-        # Load the first item from the current playlist immediately
-        if playlist_manager.current_playlist_items:
-            first_item = playlist_manager.current_playlist_items[0]
-            media_handler.load_video_item(first_item)
-        else:
-            # As a fallback, get (and shuffle) items again and load the first
-            items = playlist_manager.get_current_playlist_items()
-            if items:
-                media_handler.load_video_item(items[0])
+        # Use unified load path once media player is connected
+        media_handler.load_current_index()
         
         # Example: You can programmatically control the video player
         # Uncomment these lines to see different behaviors:

@@ -6,7 +6,9 @@ import asyncio
 import logging
 import time
 import yaml
+import typing
 from pathlib import Path
+
 
 # Set Qt plugin paths BEFORE importing Qt modules
 # Note: Removed GStreamer backend setting to use default FFmpeg backend
@@ -22,15 +24,31 @@ os.environ["QT_LOGGING_RULES"] = (
 # Suppress FFmpeg's internal warnings/errors that leak through to stderr
 # These are often non-fatal decoder warnings that don't prevent playback
 os.environ["AV_LOG_FORCE_NOCOLOR"] = "1"  # Disable colored output
-os.environ["FFREPORT"] = "file=/dev/null:level=fatal"  # Redirect FFmpeg logs to null device
 
 # Ensure proper platform
 os.environ["QT_QPA_PLATFORM"] = os.environ.get("QT_QPA_PLATFORM", "wayland;xcb")  
 
+# Optional mitigation for systems with unstable dma-buf handling (e.g., some ARM GPUs)
+# Enable by setting VIDEOPANEL_DISABLE_DMABUF=1 in the environment before launching
+if os.environ.get("VIDEOPANEL_DISABLE_DMABUF", "0") == "1":
+    # Disables linux-dmabuf buffer integration on Qt Wayland to avoid DMA sync FD churn
+    os.environ.setdefault("QT_WAYLAND_DISABLE_DMABUF", "1")
+
+# Raise the soft file-descriptor limit to reduce EMFILE (errno 24) risk during rapid transitions
+try:
+    import resource  # type: ignore
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    # Try to raise soft to hard (or keep as-is if already high)
+    if hard is not None and soft < hard:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (hard, hard))
+except Exception:
+    # Ignore if not supported on this platform or permission denied
+    pass
+
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtMultimedia import QMediaPlayer
-from PySide6.QtCore import QTimer, QUrl, QObject, Signal, QCoreApplication, QSocketNotifier, Property, Slot
+from PySide6.QtCore import QTimer, QUrl, QObject, Signal, QCoreApplication, QSocketNotifier, Property, Slot, QEventLoop
 from videopanel_qt.config_models_pydantic import ConfigLoader
 from videopanel_qt.playlist_manager import PlaylistManager, VideoItem, HomeAssistantService
 from videopanel_qt.entity_manager import EntityManager, register_entity_types
@@ -113,6 +131,15 @@ class MediaEventHandler(QObject):
         self.progress_watchdog_ms = 4000  # 4 seconds to observe playback progress
         self._position_progress_seen = False
         self._position_at_load = -1
+
+        # Transition guard to avoid overlapping loads and excessive rapid switching
+        self._load_in_progress = False
+        self._switch_guard = False
+        self._switch_guard_timer = QTimer()
+        self._switch_guard_timer.setSingleShot(True)
+        self._switch_guard_timer.timeout.connect(self._clear_switch_guard)
+    # Queue a pending index if user requests a change during a load
+    self._pending_index = None
     
     def set_playlist_manager(self, playlist_manager: PlaylistManager):
         """Set the playlist manager for this handler."""
@@ -129,6 +156,8 @@ class MediaEventHandler(QObject):
         # Reset synchronization state
         self.loading_video_index = -1
         self.confirmed_video_index = -1
+        self._load_in_progress = False
+        self._switch_guard = False
         
         # Update the QML-exposed playlist info
         self.playlist_info.setPlaylistName(playlist_name)
@@ -154,6 +183,11 @@ class MediaEventHandler(QObject):
     def load_video_item(self, video_item: VideoItem):
         """Load a video item into the media player with proper cleanup."""
         if self.media_player and video_item:
+            if self._load_in_progress:
+                if self.debug_mode:
+                    print("[DEBUG] load_video_item ignored: load already in progress")
+                return
+            self._load_in_progress = True
             # Stop any existing timeout timer
             if self.load_timeout_timer and self.load_timeout_timer.isActive():
                 self.load_timeout_timer.stop()
@@ -170,6 +204,10 @@ class MediaEventHandler(QObject):
             self.media_player.setSource(QUrl())
             if self.debug_mode:
                 print(f"[DEBUG] Cleared media source to reset decoder")
+
+            # Yield to the event loop briefly to give the backend a chance to release
+            # any in-flight video frames and associated file descriptors (DMA sync FDs)
+            self._yield_to_event_loop(20)
             
             # Update loading state BEFORE attempting to load
             # This tracks which video we're attempting to load
@@ -217,6 +255,21 @@ class MediaEventHandler(QObject):
                 self.load_timeout_timer.start(self.load_timeout_duration)
             # Start progress watchdog to catch silent failures
             self._start_progress_watchdog()
+        # Note: we do not clear _load_in_progress here; it is cleared on a terminal
+        # state like LoadedMedia/InvalidMedia/timeout/error to prevent overlap
+
+    def _yield_to_event_loop(self, ms: int = 10):
+        """Process pending events for a short duration to allow cleanup to proceed."""
+        try:
+            loop = QEventLoop()
+            QTimer.singleShot(max(0, int(ms)), loop.quit)
+            loop.exec()
+        except Exception:
+            # As a fallback, process any immediate posted events
+            try:
+                QCoreApplication.processEvents()
+            except Exception:
+                pass
     
     def _validate_video_file(self, video_path: str) -> bool:
         """Validate a video file before attempting to load it."""
@@ -277,26 +330,50 @@ class MediaEventHandler(QObject):
     def next_video(self):
         """Move to the next video in the current playlist."""
         if self.current_playlist_items:
+            # Simple throttle to avoid spamming transitions (and FD churn)
+            if self._switch_guard:
+                if self.debug_mode:
+                    print("[DEBUG] next_video throttled (guard active)")
+                return
+            self._switch_guard = True
+            self._switch_guard_timer.start(300)
             # Reset retry counter when moving to next video
             self.retry_count = 0
-            
-            self.current_video_index = (self.current_video_index + 1) % len(self.current_playlist_items)
+
+            target_index = (self.current_video_index + 1) % len(self.current_playlist_items)
+            if self._load_in_progress:
+                # Queue the desired index and wait until current load completes
+                self._pending_index = target_index
+                if self.debug_mode:
+                    print(f"[DEBUG] Queued next index {target_index} while load in progress")
+                return
+
+            self.current_video_index = target_index
             next_item = self.current_playlist_items[self.current_video_index]
-            
             if self.debug_mode:
                 print(f"[DEBUG] Switching to next video: {next_item.get_title()}")
-            
             self.load_video_item(next_item)
     
     def previous_video(self):
         """Move to the previous video in the current playlist."""
         if self.current_playlist_items:
-            self.current_video_index = (self.current_video_index - 1) % len(self.current_playlist_items)
+            if self._switch_guard:
+                if self.debug_mode:
+                    print("[DEBUG] previous_video throttled (guard active)")
+                return
+            self._switch_guard = True
+            self._switch_guard_timer.start(300)
+            target_index = (self.current_video_index - 1) % len(self.current_playlist_items)
+            if self._load_in_progress:
+                self._pending_index = target_index
+                if self.debug_mode:
+                    print(f"[DEBUG] Queued previous index {target_index} while load in progress")
+                return
+
+            self.current_video_index = target_index
             prev_item = self.current_playlist_items[self.current_video_index]
-            
             if self.debug_mode:
                 print(f"[DEBUG] Switching to previous video: {prev_item.get_title()}")
-            
             self.load_video_item(prev_item)
     
     @Slot()
@@ -328,6 +405,24 @@ class MediaEventHandler(QObject):
             self.progress_watchdog_timer = QTimer()
             self.progress_watchdog_timer.setSingleShot(True)
             self.progress_watchdog_timer.timeout.connect(self._on_progress_watchdog_timeout)
+
+    def _clear_switch_guard(self):
+        self._switch_guard = False
+
+    def _load_pending_if_any(self):
+        """If user queued a target index during an in-flight load, start it now."""
+        if self._pending_index is None:
+            return
+        if not self.current_playlist_items:
+            self._pending_index = None
+            return
+        idx = self._pending_index % len(self.current_playlist_items)
+        self._pending_index = None
+        self.current_video_index = idx
+        item = self.current_playlist_items[idx]
+        if self.debug_mode:
+            print(f"[DEBUG] Loading pending index {idx}: {item.get_title()}")
+        self.load_video_item(item)
     
     def play_video(self):
         """Start video playback"""
@@ -393,6 +488,8 @@ class MediaEventHandler(QObject):
             self.load_timeout_timer.stop()
         # Cancel progress watchdog if running
         self._cancel_progress_watchdog()
+        # Allow new loads to proceed
+        self._load_in_progress = False
 
         # Check if we should retry (file might have been temporarily locked/writing)
         if not fatal and self.retry_count < self.max_retries:
@@ -534,6 +631,10 @@ class MediaEventHandler(QObject):
             if self.media_player:
                 self.logger.info("[Python] Starting automatic playback...")
                 self.media_player.play()
+            # Allow subsequent loads
+            self._load_in_progress = False
+            # If user queued another index while we were loading, start it now
+            QTimer.singleShot(0, self._load_pending_if_any)
         elif status == QMediaPlayer.MediaStatus.LoadingMedia:
             # Start timeout timer when media begins loading (5 second timeout)
             if self.load_timeout_timer:

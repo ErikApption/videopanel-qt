@@ -138,8 +138,8 @@ class MediaEventHandler(QObject):
         self._switch_guard_timer = QTimer()
         self._switch_guard_timer.setSingleShot(True)
         self._switch_guard_timer.timeout.connect(self._clear_switch_guard)
-    # Queue a pending index if user requests a change during a load
-    self._pending_index = None
+        # Queue a pending index if user requests a change during a load
+        self._pending_index = None
     
     def set_playlist_manager(self, playlist_manager: PlaylistManager):
         """Set the playlist manager for this handler."""

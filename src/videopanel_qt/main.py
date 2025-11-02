@@ -22,6 +22,9 @@ os.environ["QT_LOGGING_RULES"] = (
 # Suppress FFmpeg's internal warnings/errors that leak through to stderr
 # This reduces noise from corrupted/partial video files during playlist changes
 os.environ["FFREPORT"] = "level=fatal"  # Only show fatal FFmpeg errors
+# # Additional FFmpeg verbosity control
+# os.environ["AV_LOG_FORCE_NOCOLOR"] = "1"
+# os.environ["FFREPORT"] = "file=/dev/null:level=fatal"  # Redirect FFmpeg logs to null
 os.environ["QT_QPA_PLATFORM"] = os.environ.get("QT_QPA_PLATFORM", "wayland;xcb")  # Ensure proper platform
 
 from PySide6.QtGui import QGuiApplication
@@ -97,6 +100,8 @@ class MediaEventHandler:
         self.logger = logging.getLogger(__name__)
         self.load_timeout_timer = None
         self.load_timeout_duration = 10000  # 10 seconds timeout for loading
+        self.retry_count = 0  # Track retry attempts for current video
+        self.max_retries = 2  # Maximum retries for a video before skipping
     
     def set_playlist_manager(self, playlist_manager: PlaylistManager):
         """Set the playlist manager for this handler."""
@@ -128,12 +133,9 @@ class MediaEventHandler:
                 print(f"[DEBUG] Stopped current video due to playlist change")
         
         # Load the first video if available
+        # Title will be updated in on_media_status_changed() when LoadedMedia is reached
         if items and self.media_player:
             self.load_video_item(items[0])
-            # Also set current item title using PlaylistManager API
-            if self.playlist_manager:
-                title = self.playlist_manager.get_playlist_item_title(self.current_video_index)
-                self.playlist_info.setCurrentItemTitle(title)
     
     def load_video_item(self, video_item: VideoItem):
         """Load a video item into the media player."""
@@ -179,10 +181,8 @@ class MediaEventHandler:
             if self.load_timeout_timer:
                 self.load_timeout_timer.start(self.load_timeout_duration)
 
-            # Update the current item title via PlaylistManager to keep usage consistent
-            if self.playlist_manager:
-                title = self.playlist_manager.get_playlist_item_title(self.current_video_index)
-                self.playlist_info.setCurrentItemTitle(title)
+            # DO NOT update title here - wait until LoadedMedia status to confirm video is playable
+            # Title will be updated in on_media_status_changed() when status becomes LoadedMedia
     
     def _validate_video_file(self, video_path: str) -> bool:
         """Validate a video file before attempting to load it."""
@@ -225,6 +225,9 @@ class MediaEventHandler:
     def next_video(self):
         """Move to the next video in the current playlist."""
         if self.current_playlist_items:
+            # Reset retry counter when moving to next video
+            self.retry_count = 0
+            
             self.current_video_index = (self.current_video_index + 1) % len(self.current_playlist_items)
             next_item = self.current_playlist_items[self.current_video_index]
             
@@ -232,9 +235,7 @@ class MediaEventHandler:
                 print(f"[DEBUG] Switching to next video: {next_item.get_title()}")
             
             self.load_video_item(next_item)
-            if self.playlist_manager:
-                title = self.playlist_manager.get_playlist_item_title(self.current_video_index)
-                self.playlist_info.setCurrentItemTitle(title)
+            # Title will be updated in on_media_status_changed() when status becomes LoadedMedia
     
     def previous_video(self):
         """Move to the previous video in the current playlist."""
@@ -246,9 +247,7 @@ class MediaEventHandler:
                 print(f"[DEBUG] Switching to previous video: {prev_item.get_title()}")
             
             self.load_video_item(prev_item)
-            if self.playlist_manager:
-                title = self.playlist_manager.get_playlist_item_title(self.current_video_index)
-                self.playlist_info.setCurrentItemTitle(title)
+            # Title will be updated in on_media_status_changed() when status becomes LoadedMedia
     
     def connect_media_player(self, media_player):
         """Connect to the media player signals"""
@@ -310,12 +309,34 @@ class MediaEventHandler:
             self._handle_invalid_media()
     
     def _handle_invalid_media(self):
-        """Handle invalid media by moving to next video or showing placeholder"""
-        self.logger.info("[Python] Handling invalid media - attempting to skip to next video")
+        """Handle invalid media by retrying or moving to next video"""
+        self.logger.info("[Python] Handling invalid media - checking retry count")
         
         # Stop the timeout timer if running
         if self.load_timeout_timer and self.load_timeout_timer.isActive():
             self.load_timeout_timer.stop()
+        
+        # Check if we should retry (file might have been temporarily locked/writing)
+        if self.retry_count < self.max_retries:
+            self.retry_count += 1
+            self.logger.warning(
+                f"[Python] Retrying video (attempt {self.retry_count}/{self.max_retries}) "
+                "- file may have been temporarily locked or incomplete"
+            )
+            
+            # Wait a moment before retrying (give file time to finish writing)
+            if self.load_timeout_timer:
+                # Use a shorter delay for retry
+                QTimer.singleShot(1000, self._retry_current_video)
+                if self.debug_mode:
+                    print(f"[DEBUG] Waiting 1 second before retry attempt {self.retry_count}")
+            return
+        
+        # Max retries reached, reset counter and skip to next video
+        self.logger.warning(
+            f"[Python] Max retries ({self.max_retries}) reached for current video"
+        )
+        self.retry_count = 0  # Reset for next video
         
         # If we have a playlist, try to move to the next video
         if self.current_playlist_items and len(self.current_playlist_items) > 1:
@@ -327,6 +348,15 @@ class MediaEventHandler:
             if self.media_player:
                 self.media_player.stop()
                 # Optionally set a placeholder or default video here
+    
+    def _retry_current_video(self):
+        """Retry loading the current video after a brief delay"""
+        if self.current_playlist_items and self.media_player:
+            current_item = self.current_playlist_items[self.current_video_index]
+            self.logger.info(f"[Python] Retrying video: {current_item.get_title()}")
+            if self.debug_mode:
+                print(f"[DEBUG] Retry attempt for: {current_item.get_title()}")
+            self.load_video_item(current_item)
     
     def _on_load_timeout(self):
         """Handle timeout when media takes too long to load"""
@@ -355,6 +385,17 @@ class MediaEventHandler:
             # Stop the timeout timer since media loaded successfully
             if self.load_timeout_timer and self.load_timeout_timer.isActive():
                 self.load_timeout_timer.stop()
+            
+            # Reset retry counter on successful load
+            self.retry_count = 0
+            
+            # NOW update the title - only when we know the media is valid and loaded
+            if self.playlist_manager:
+                title = self.playlist_manager.get_playlist_item_title(self.current_video_index)
+                self.playlist_info.setCurrentItemTitle(title)
+                if self.debug_mode:
+                    print(f"[DEBUG] Updated display title to: {title}")
+            
             # Automatically start playback when media is loaded
             if self.media_player:
                 self.logger.info("[Python] Starting automatic playback...")

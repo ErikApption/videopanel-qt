@@ -20,12 +20,12 @@ os.environ["QT_LOGGING_RULES"] = (
     "default=true"
 )
 # Suppress FFmpeg's internal warnings/errors that leak through to stderr
-# This reduces noise from corrupted/partial video files during playlist changes
-os.environ["FFREPORT"] = "level=fatal"  # Only show fatal FFmpeg errors
-# # Additional FFmpeg verbosity control
-# os.environ["AV_LOG_FORCE_NOCOLOR"] = "1"
-# os.environ["FFREPORT"] = "file=/dev/null:level=fatal"  # Redirect FFmpeg logs to null
-os.environ["QT_QPA_PLATFORM"] = os.environ.get("QT_QPA_PLATFORM", "wayland;xcb")  # Ensure proper platform
+# These are often non-fatal decoder warnings that don't prevent playback
+os.environ["AV_LOG_FORCE_NOCOLOR"] = "1"  # Disable colored output
+os.environ["FFREPORT"] = "file=/dev/null:level=fatal"  # Redirect FFmpeg logs to null device
+
+# Ensure proper platform
+os.environ["QT_QPA_PLATFORM"] = os.environ.get("QT_QPA_PLATFORM", "wayland;xcb")  
 
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine

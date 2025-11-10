@@ -25,9 +25,6 @@ os.environ["QT_LOGGING_RULES"] = (
 # These are often non-fatal decoder warnings that don't prevent playback
 os.environ["AV_LOG_FORCE_NOCOLOR"] = "1"  # Disable colored output
 
-# Ensure proper platform
-os.environ["QT_QPA_PLATFORM"] = os.environ.get("QT_QPA_PLATFORM", "wayland;xcb")  
-
 # Optional mitigation for systems with unstable dma-buf handling (e.g., some ARM GPUs)
 # Enable by setting VIDEOPANEL_DISABLE_DMABUF=1 in the environment before launching
 if os.environ.get("VIDEOPANEL_DISABLE_DMABUF", "0") == "1":
@@ -49,6 +46,11 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtCore import QTimer, QUrl, QObject, Signal, QCoreApplication, QSocketNotifier, Property, Slot, QEventLoop
+# Ensure Qt WebEngine is initialized before loading QML that imports QtWebEngine
+try:
+    from PySide6.QtWebEngineQuick import QtWebEngineQuick as QtWebEngine
+except Exception:
+    QtWebEngine = None
 from videopanel_qt.config_models_pydantic import ConfigLoader
 from videopanel_qt.playlist_manager import PlaylistManager, VideoItem, HomeAssistantService
 from videopanel_qt.entity_manager import EntityManager, register_entity_types
@@ -737,6 +739,13 @@ def main():
     layout_config = loader.load_layout_config(preferred_dir=playlist_dir)  # Validates automatically    
 
     app = QGuiApplication(sys.argv)
+    # Initialize WebEngine (safe no-op if module not available)
+    try:
+        if QtWebEngine is not None:
+            QtWebEngine.initialize()
+    except Exception:
+        # If initialization fails, continue without WebEngine; QML import will error only if used
+        pass
     
     # Create screen saver manager
     screen_saver_manager = ScreenSaverManager(app)
@@ -845,7 +854,7 @@ def main():
         sys.exit(3)
 
     # Ensure Ctrl+C works by connecting the signal to the default handler
-    def signal_handler(signum, frame):
+    def graceful_signal_handler(signum, frame):
         print(f"[Python] Received signal {signum}, shutting down...")
         # Re-enable screen saver when shutting down
         screen_saver_manager.prevent_screen_saver(False)
@@ -857,8 +866,8 @@ def main():
             entity_manager.cleanup()
         app.quit()
     
-    signal.signal(signal.SIGINT, signal_handler)
-    signal.signal(signal.SIGTERM, signal_handler)
+    signal.signal(signal.SIGINT, graceful_signal_handler)
+    signal.signal(signal.SIGTERM, graceful_signal_handler)
 
     # Make video path available to QML
     engine.rootContext().setContextProperty("videoFilePath", QUrl.fromLocalFile(video_path).toString() if video_path else "")
@@ -880,6 +889,9 @@ def main():
     
     # Make screen saver manager available to QML
     engine.rootContext().setContextProperty("screenSaverManager", screen_saver_manager)
+    
+    # Pass fullscreen start preference to QML where the Window can toggle itself
+    engine.rootContext().setContextProperty("startFullscreen", bool(args.fullscreen))
     
     # Get the QML directory inside the package
     qml_dir = os.path.join(os.path.dirname(__file__), "qml")
@@ -909,15 +921,15 @@ def main():
             entity_manager.cleanup()
         app.quit()
     
-    # Connect the closing signal
-    root_object.closing.connect(on_window_closing)
+    # Connect the closing signal if available (not all platforms expose this)
+    try:
+        closing_signal = getattr(root_object, "closing", None)
+        if closing_signal is not None:
+            closing_signal.connect(on_window_closing)
+    except Exception:
+        pass
     
-    # Set fullscreen mode if requested
-    if args.fullscreen:
-        print("[Python] Starting in fullscreen mode...")
-        root_object.showFullScreen()
-        # Prevent screen saver when starting in fullscreen
-        screen_saver_manager.prevent_screen_saver(True)
+    # Fullscreen will be handled in QML using the startFullscreen context property
     
     media_player = root_object.findChild(QMediaPlayer, "mediaPlayer")
     
@@ -946,14 +958,7 @@ def main():
     else:
         print("[Python] Warning: MediaPlayer not found!")
     
-    # Set up signal handlers for graceful shutdown
-    def signal_handler(signum, frame):
-        print(f"[Python] Received signal {signum}, shutting down gracefully...")
-        screen_saver_manager.cleanup()
-        app.quit()
-    
-    signal.signal(signal.SIGINT, signal_handler)  # Ctrl+C
-    signal.signal(signal.SIGTERM, signal_handler)  # Termination signal
+    # Signal handlers already set up above (graceful_signal_handler)
     
     # Run the application
     try:

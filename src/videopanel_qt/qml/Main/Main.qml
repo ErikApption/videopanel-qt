@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtMultimedia
+import QtWebEngine
 import EntityManager 1.0
 import Main 1.0
 
@@ -12,6 +13,8 @@ Window {
     visible: true
     title: "Video Panel"
     property bool debug: false
+    // Toggle to rotate between media player and weather web view
+    property bool showWeather: false
 
     property string currentVideo: ""
     property bool isFullScreen: visibility === Window.FullScreen
@@ -71,6 +74,19 @@ Window {
         updateThemeScale();
         // Ensure the window can receive key events
         mainWindow.requestActivate();
+        // Start in fullscreen when requested from Python
+        if (typeof startFullscreen !== "undefined" && startFullscreen) {
+            mainWindow.showFullScreen()
+        }
+    }
+
+    // Rotate display every 30 seconds
+    Timer {
+        id: rotationTimer
+        interval: 30000
+        repeat: true
+        running: true
+        onTriggered: mainWindow.showWeather = !mainWindow.showWeather
     }
     
     // Handle fullscreen mode changes
@@ -257,13 +273,26 @@ Window {
         anchors.fill: parent
         anchors.margins: 0
 
-        // Video player area
-        VideoOutput {
-            id: videoOutput
+        // Main display area: rotate between video and weather web view
+        Item {
+            id: displayStack
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 300
-            fillMode: VideoOutput.PreserveAspectCrop
+
+            // Video player area
+            VideoOutput {
+                id: videoOutput
+                anchors.fill: parent
+                visible: !mainWindow.showWeather
+                fillMode: VideoOutput.PreserveAspectCrop
+                onVisibleChanged: {
+                    if (visible) {
+                        mediaPlayer.play()
+                    } else {
+                        mediaPlayer.pause()
+                    }
+                }
 
             // Top overlay box
             Rectangle {
@@ -393,7 +422,77 @@ Window {
                     }
                 }
             }
-        }        
+
+            } // Close VideoOutput
+
+            // Weather web view (Windy)
+            WebEngineView {
+                id: windyWeb
+                anchors.fill: parent
+                visible: mainWindow.showWeather
+                url: "https://www.windy.com/?45.440,-75.526,11,p:cities"
+                // Keep background dark to match video when loading
+                backgroundColor: "#000000"
+                // Enable WebGL and software acceleration fallback via settings
+                settings.webGLEnabled: true
+                settings.javascriptEnabled: true
+                settings.accelerated2dCanvasEnabled: true
+
+                // Track load failures (e.g., WebGL2 blocked); show a friendly overlay
+                property bool loadFailed: false
+                onLoadingChanged: function(loadRequest) {
+                    if (loadRequest.status === WebEngineLoadRequest.LoadFailedStatus) {
+                        console.warn("Windy load failed:", loadRequest.errorString)
+                        loadFailed = true
+                    } else if (loadRequest.status === WebEngineLoadRequest.LoadSucceededStatus) {
+                        loadFailed = false
+                    }
+                }
+
+                // Refresh map when shown to recover from GPU context loss
+                onVisibleChanged: if (visible) reload()
+
+                Rectangle {
+                    anchors.fill: parent
+                    color: "#CC000000"
+                    visible: windyWeb.loadFailed
+                    z: 10
+
+                    Column {
+                        anchors.centerIn: parent
+                        spacing: 8
+                        Text {
+                            text: "Windy failed to load (WebGL blocked). Retrying…"
+                            color: "#FFFFFF"
+                            font.pixelSize: Theme.valueSize
+                            font.family: Theme.family
+                        }
+                        Rectangle {
+                            radius: 4
+                            color: "#444"
+                            border.color: "#888"
+                            width: retryText.width + 24
+                            height: retryText.height + 12
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: {
+                                    windyWeb.loadFailed = false
+                                    windyWeb.reload()
+                                }
+                            }
+                            Text {
+                                id: retryText
+                                anchors.centerIn: parent
+                                text: "Retry"
+                                color: "#FFFFFF"
+                                font.pixelSize: Theme.uiSize
+                                font.family: Theme.family
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         // Status information
         Text {

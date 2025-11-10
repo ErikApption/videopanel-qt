@@ -31,6 +31,18 @@ if os.environ.get("VIDEOPANEL_DISABLE_DMABUF", "0") == "1":
     # Disables linux-dmabuf buffer integration on Qt Wayland to avoid DMA sync FD churn
     os.environ.setdefault("QT_WAYLAND_DISABLE_DMABUF", "1")
 
+# Qt WebEngine: force software rendering to avoid Vulkan texture issues
+try:
+    extra_flags = "--ignore-gpu-blocklist --use-gl=swiftshader --enable-webgl --disable-vulkan"
+    existing = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "").strip()
+    # Avoid duplicating flags if already present
+    for flag in extra_flags.split():
+        if flag not in existing:
+            existing = (existing + " " + flag).strip()
+    os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = existing
+except Exception:
+    pass
+
 # Raise the soft file-descriptor limit to reduce EMFILE (errno 24) risk during rapid transitions
 try:
     import resource  # type: ignore

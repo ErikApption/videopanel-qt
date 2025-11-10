@@ -3,7 +3,11 @@ cd "$(dirname "$0")"
 export QT_ENABLE_EXPERIMENTAL_CODECS=1
 export QT_FFMPEG_HW_ALLOW_PROFILE_MISMATCH=1
 export QT_MEDIA_BACKEND=ffmpeg
-export QT_QPA_PLATFORM=eglfs
+
+export QT_QPA_PLATFORM=wayland-egl
+export QT_XCB_GL_INTEGRATION=xcb_egl
+export QSG_RENDER_LOOP=basic
+
 #export QT_FFMPEG_HW_ACCEL=rkmpp
 export QT_FFMPEG_DECODING_HW_DEVICE_TYPES=rkmpp
 #export QT_FFMPEG_HW_ACCEL=vaapi

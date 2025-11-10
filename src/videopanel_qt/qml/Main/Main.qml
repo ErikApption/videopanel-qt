@@ -430,7 +430,7 @@ Window {
                 id: windyWeb
                 anchors.fill: parent
                 visible: mainWindow.showWeather
-                url: "https://embed.windy.com/embed.html?type=map&location=coordinates&metricRain=default&metricTemp=default&metricWind=default&zoom=5&overlay=wind&product=ecmwf&level=surface&lat=45.471&lon=-75.474"
+                url: "https://embed.windy.com/embed.html?type=map&location=coordinates&metricRain=default&metricTemp=default&metricWind=default&zoom=8&overlay=wind&product=ecmwf&level=surface&lat=42.618&lon=-75.454&detailLat=45.471&detailLon=-75.474&detail=true"
                 // Keep background dark to match video when loading
                 backgroundColor: "#000000"
                 settings.accelerated2dCanvasEnabled: true

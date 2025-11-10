@@ -425,26 +425,26 @@ Window {
 
             } // Close VideoOutput
 
-            // Weather web view (Windy)
+
             WebEngineView {
                 id: windyWeb
                 anchors.fill: parent
                 visible: mainWindow.showWeather
-                url: "https://www.windy.com/?45.440,-75.526,11,p:cities"
+                url: "https://embed.windy.com/embed.html?type=map&location=coordinates&metricRain=default&metricTemp=default&metricWind=default&zoom=5&overlay=wind&product=ecmwf&level=surface&lat=45.471&lon=-75.474"
                 // Keep background dark to match video when loading
                 backgroundColor: "#000000"
-                // Enable WebGL and software acceleration fallback via settings
-                settings.webGLEnabled: true
-                settings.javascriptEnabled: true
                 settings.accelerated2dCanvasEnabled: true
-
+                settings.localContentCanAccessRemoteUrls: true
+                settings.allowRunningInsecureContent: true
+                settings.dnsPrefetchEnabled: true
+                zoomFactor: 2.0
                 // Track load failures (e.g., WebGL2 blocked); show a friendly overlay
                 property bool loadFailed: false
                 onLoadingChanged: function(loadRequest) {
-                    if (loadRequest.status === WebEngineLoadRequest.LoadFailedStatus) {
+                    if (loadRequest.status === 1) { // LoadFailedStatus
                         console.warn("Windy load failed:", loadRequest.errorString)
                         loadFailed = true
-                    } else if (loadRequest.status === WebEngineLoadRequest.LoadSucceededStatus) {
+                    } else if (loadRequest.status === 0) { // LoadSucceededStatus
                         loadFailed = false
                     }
                 }

@@ -4,8 +4,21 @@ export QT_ENABLE_EXPERIMENTAL_CODECS=1
 export QT_FFMPEG_HW_ALLOW_PROFILE_MISMATCH=1
 export QT_MEDIA_BACKEND=ffmpeg
 
-export QT_QPA_PLATFORM=wayland-egl
-export QT_XCB_GL_INTEGRATION=xcb_egl
+# Platform settings
+export QT_QPA_PLATFORM=wayland
+export QT_WAYLAND_CLIENT_BUFFER_INTEGRATION=wayland-egl
+
+# Force OpenGL ES and disable Vulkan
+export QSG_BACKEND=opengl
+export QT_QUICK_BACKEND=opengl
+export QT_OPENGL=es2
+export QT_VULKAN_IMPLEMENTATION=no
+
+# Force ANGLE with EGL (as required by the platform)
+export QTWEBENGINE_CHROMIUM_FLAGS="--use-gl=egl-angle --use-angle=default --in-process-gpu --disable-gpu-sandbox --enable-accelerated-2d-canvas --num-raster-threads=2"
+
+# Required for Orange Pi 5
+export QTWEBENGINE_DISABLE_SANDBOX=1
 export QSG_RENDER_LOOP=basic
 
 #export QT_FFMPEG_HW_ACCEL=rkmpp

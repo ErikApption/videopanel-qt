@@ -25,12 +25,6 @@ os.environ["QT_LOGGING_RULES"] = (
 # These are often non-fatal decoder warnings that don't prevent playback
 os.environ["AV_LOG_FORCE_NOCOLOR"] = "1"  # Disable colored output
 
-# Optional mitigation for systems with unstable dma-buf handling (e.g., some ARM GPUs)
-# Enable by setting VIDEOPANEL_DISABLE_DMABUF=1 in the environment before launching
-if os.environ.get("VIDEOPANEL_DISABLE_DMABUF", "0") == "1":
-    # Disables linux-dmabuf buffer integration on Qt Wayland to avoid DMA sync FD churn
-    os.environ.setdefault("QT_WAYLAND_DISABLE_DMABUF", "1")
-
 # Raise the soft file-descriptor limit to reduce EMFILE (errno 24) risk during rapid transitions
 try:
     import resource  # type: ignore

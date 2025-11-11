@@ -7,7 +7,12 @@ PYSIDE6_PLUGINS=$(poetry run python -c "import PySide6, os; print(os.path.join(o
 if [ -n "$PYSIDE6_PLUGINS" ] && [ -d "$PYSIDE6_PLUGINS" ]; then
     export QT_PLUGIN_PATH="$PYSIDE6_PLUGINS"
     export QT_QPA_PLATFORM_PLUGIN_PATH="$PYSIDE6_PLUGINS/platforms"
+    echo "Qt plugins path: $PYSIDE6_PLUGINS"
 fi
+
+# Enable Qt debugging to diagnose OpenGL context issues
+export QT_DEBUG_PLUGINS=1
+export QT_LOGGING_RULES="qt.qpa.*=true"
 
 export QT_ENABLE_EXPERIMENTAL_CODECS=1
 export QT_FFMPEG_HW_ALLOW_PROFILE_MISMATCH=1
@@ -17,18 +22,24 @@ export QT_MEDIA_BACKEND=ffmpeg
 export QT_QPA_PLATFORM=wayland
 export QT_WAYLAND_CLIENT_BUFFER_INTEGRATION=wayland-egl
 
-# Force OpenGL ES and disable Vulkan
+# OpenGL/Graphics Backend Configuration
+# Use OpenGL ES 2.0 for scene graph (better ARM Mali support)
+export QSG_RENDER_LOOP=basic
 export QSG_BACKEND=opengl
 export QT_QUICK_BACKEND=opengl
 export QT_OPENGL=es2
+# Disable Vulkan
 export QT_VULKAN_IMPLEMENTATION=no
+# Enable more verbose OpenGL debugging
+export QSG_INFO=1
+export QSG_RHI_PREFER_SOFTWARE_RENDERER=0
 
-# Force ANGLE with EGL (as required by the platform)
-export QTWEBENGINE_CHROMIUM_FLAGS="--use-gl=egl-angle --use-angle=default --in-process-gpu --disable-gpu-sandbox --enable-accelerated-2d-canvas --num-raster-threads=2"
+# WebEngine Configuration for Orange Pi 5/Mali GPU
+# Use swiftshader (software GL) for WebEngine only, not for video
+export QTWEBENGINE_CHROMIUM_FLAGS="--disable-gpu --disable-software-rasterizer --in-process-gpu --disable-gpu-sandbox --disable-accelerated-2d-canvas --num-raster-threads=2 --disable-vulkan --disable-webgl --disable-webgl2"
 
-# Required for Orange Pi 5
+# Disable sandboxing (required for Orange Pi 5)
 export QTWEBENGINE_DISABLE_SANDBOX=1
-export QSG_RENDER_LOOP=basic
 
 #export QT_FFMPEG_HW_ACCEL=rkmpp
 export QT_FFMPEG_DECODING_HW_DEVICE_TYPES=rkmpp

@@ -1,5 +1,14 @@
 #!/bin/sh
 cd "$(dirname "$0")"
+
+# Set Qt plugin paths to PySide6's plugin directory
+# This fixes "Could not create scene graph context" errors
+PYSIDE6_PLUGINS=$(poetry run python -c "import PySide6, os; print(os.path.join(os.path.dirname(PySide6.__file__), 'Qt', 'plugins'))" 2>/dev/null)
+if [ -n "$PYSIDE6_PLUGINS" ] && [ -d "$PYSIDE6_PLUGINS" ]; then
+    export QT_PLUGIN_PATH="$PYSIDE6_PLUGINS"
+    export QT_QPA_PLATFORM_PLUGIN_PATH="$PYSIDE6_PLUGINS/platforms"
+fi
+
 export QT_ENABLE_EXPERIMENTAL_CODECS=1
 export QT_FFMPEG_HW_ALLOW_PROFILE_MISMATCH=1
 export QT_MEDIA_BACKEND=ffmpeg

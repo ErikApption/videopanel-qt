@@ -13,6 +13,21 @@ from pathlib import Path
 # Set Qt plugin paths BEFORE importing Qt modules
 # Note: Removed GStreamer backend setting to use default FFmpeg backend
 
+# Fix for "Could not create scene graph context" error
+# Set Qt plugin path to PySide6's plugin directory
+try:
+    import PySide6
+    pyside6_location = os.path.dirname(PySide6.__file__)
+    qt_plugin_path = os.path.join(pyside6_location, "Qt", "plugins")
+    if os.path.exists(qt_plugin_path):
+        os.environ["QT_PLUGIN_PATH"] = qt_plugin_path
+        # Also set QPA platform plugin path for Qt platform integration
+        os.environ["QT_QPA_PLATFORM_PLUGIN_PATH"] = os.path.join(qt_plugin_path, "platforms")
+except Exception as e:
+    # If we can't set it, Qt will try to find plugins in default locations
+    print(f"Warning: Could not set Qt plugin path: {e}")
+    pass
+
 # Set additional Qt environment variables for multimedia
 # Suppress verbose Qt multimedia logging to reduce noise from invalid files
 os.environ["QT_LOGGING_RULES"] = (

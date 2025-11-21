@@ -6,8 +6,8 @@ A Qt-based video panel application built with PySide6.
 
 - Python 3.12 or 3.13
 - Poetry (for dependency management)
--
 - python3-dev python3-dbus libdbus-1-dev libdbus-glib-1-dev
+- Configure hardware accelleration according to [Jellyfin](https://jellyfin.org/docs/general/post-install/transcoding/hardware-acceleration/)
 
 ## Installation
 
@@ -41,6 +41,8 @@ A Qt-based video panel application built with PySide6.
   - libavcodec-extra
   - gstreamer1.0-plugins-bad
   - gstreamer1.0-plugins-good
+  - jellyfin-ffmpeg7
+  - libxcb-cursor0
 
 ```bash
 # Qt6 multimedia and related packages

@@ -19,7 +19,8 @@ cd "$SCRIPT_DIR" || exit 1
 export QT_QPA_PLATFORM=wayland
 export QSG_RHI_BACKEND=opengl
 export QT_WAYLAND_DISABLE_WINDOWDECORATION=0
-export QTWEBENGINE_CHROMIUM_FLAGS="--enable-features=UseOzonePlatform --ozone-platform=wayland --no-sandbox --disable-dev-shm-usage"
+#export QTWEBENGINE_CHROMIUM_FLAGS="--enable-features=UseOzonePlatform --no-sandbox --disable-dev-shm-usage --ignore-gpu-blocklist --enable-gpu-rasterization --enable-accelerated-video-decode --enable-quic --enable-zero-copy --enable-features=VaapiVideoDecoder,VaapiVideoEncoder,WebRTCPipeWireCapturer,OverlayScrollbar --disable-accelerated-2d-canvas"
+export QTWEBENGINE_CHROMIUM_FLAGS="--show-component-extension-options --enable-gpu-rasterization --no-default-browser-check --disable-pings --media-router=0 --ozone-platform-hint=wayland --enable-features=AcceleratedVideoDecoder,AcceleratedVideoDecodeLinuxGL,AcceleratedVideoDecodeLinuxZeroCopyGL --disable-dev-shm-usage --enable-remote-extensions --load-extension --flag-switches-begin --flag-switches-end --ozone-platform=wayland --origin-trial-disabled-features=CanvasTextNg|WebAssemblyCustomDescriptors"
 
 # Use the URL from argument or default to Windy
 URL="${1:-https://embed.windy.com/embed.html?type=map&location=coordinates&metricRain=default&metricTemp=default&metricWind=default&zoom=11&overlay=wind&product=ecmwf&level=surface&lat=45.436&lon=-75.585}"

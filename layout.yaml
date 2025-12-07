@@ -28,10 +28,10 @@ Layouts:
   
   - Position: "BottomRight"
     Items:
-      - Entities: ["sensor.bedroom_bmp390_2", "sensor.pressure_trend"]
+      - Entities: ["sensor.bedroom_bmp390_pressure", "sensor.pressure_trend"]
         Format: "{0:.1f} {0:unit} - {1}"
-      - Entities: ["sensor.pool_temperature"]
-        Format: "{0:.1f} {0:unit}"
+#      - Entities: ["sensor.pool_temperature"]
+#        Format: "{0:.1f} {0:unit}"
       - Entities: ["sensor.hottub_temperature"]
         Format: "{0:.1f} {0:unit}"
   

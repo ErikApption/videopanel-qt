@@ -7,9 +7,11 @@ dominant color using K-means clustering for more sophisticated color extraction.
 
 import logging
 from pathlib import Path
-from typing import Optional, Tuple, List
-from PySide6.QtCore import QObject, Signal, Property, QUrl
-from PySide6.QtGui import QImage, QColor
+from typing import Optional
+from io import BytesIO
+from urllib.parse import urlparse
+from urllib.request import Request, urlopen
+from PySide6.QtCore import QObject, Signal, Property
 from PIL import Image as PILImage
 import numpy as np
 from sklearn.cluster import KMeans
@@ -54,6 +56,8 @@ class ImageColorSampler(QObject):
         self._sample_size = 32
         self._enable_debug = False
         self._n_clusters = 5  # Number of clusters for K-means
+        self._min_cluster_weight = 0.1  # Minimum weight threshold to consider a cluster dominant
+        self._prefer_bright_primary = True  # Prefer brightest dominant color as primary
 
     @Property(str, notify=color_extracted)
     def image_source(self) -> str:
@@ -100,6 +104,26 @@ class ImageColorSampler(QObject):
         if value != self._n_clusters:
             self._n_clusters = max(1, value)
 
+    @Property(float)
+    def min_cluster_weight(self) -> float:
+        """Minimum weight threshold to consider a cluster dominant."""
+        return self._min_cluster_weight
+
+    @min_cluster_weight.setter
+    def min_cluster_weight(self, value: float) -> None:
+        if value != self._min_cluster_weight:
+            # Clamp between 0 and 1
+            self._min_cluster_weight = max(0.0, min(1.0, float(value)))
+
+    @Property(bool)
+    def prefer_bright_primary(self) -> bool:
+        """Whether to prefer the brightest dominant color as primary."""
+        return self._prefer_bright_primary
+
+    @prefer_bright_primary.setter
+    def prefer_bright_primary(self, value: bool) -> None:
+        self._prefer_bright_primary = bool(value)
+
     def _extract_color_from_source(self, source: str) -> None:
         """
         Extract dominant color from the given image source.
@@ -112,29 +136,53 @@ class ImageColorSampler(QObject):
             if source.startswith("file://"):
                 source = source[7:]  # Remove file:// protocol
             
-            # Handle relative paths
-            if not Path(source).is_absolute():
-                logger.warning(
-                    "[ImageColorSampler] Relative path provided: %s. "
-                    "Please use absolute paths or file:// URLs.",
-                    source
-                )
-                color = self._get_fallback_color(source)
-                self.color_extracted.emit(color)
-                return
+            # Parse URL scheme to handle http/https specially
+            parsed = urlparse(source)
+            is_http = parsed.scheme in ("http", "https")
+            
+            # If it's an HTTP/HTTPS URL, fetch bytes and open via PIL
+            if is_http:
+                try:
+                    req = Request(source, headers={
+                        "User-Agent": "videopanel-qt/1.0",
+                        "Accept": "image/*,*/*;q=0.8",
+                    })
+                    with urlopen(req, timeout=5) as resp:
+                        data = resp.read()
+                    pil_image = PILImage.open(BytesIO(data))
+                except Exception as e:
+                    logger.warning(
+                        "[ImageColorSampler] Failed to fetch image over HTTP %s: %s",
+                        source,
+                        str(e)
+                    )
+                    color = self._get_fallback_color(source)
+                    self.color_extracted.emit(color)
+                    return
+            else:
+                # Handle local files: require absolute path
+                if not Path(source).is_absolute():
+                    logger.warning(
+                        "[ImageColorSampler] Relative path provided: %s. "
+                        "Please use absolute paths or file:// URLs.",
+                        source
+                    )
+                    color = self._get_fallback_color(source)
+                    self.color_extracted.emit(color)
+                    return
 
-            # Try to load image with PIL
-            try:
-                pil_image = PILImage.open(source)
-            except Exception as e:
-                logger.warning(
-                    "[ImageColorSampler] Failed to open image %s: %s",
-                    source,
-                    str(e)
-                )
-                color = self._get_fallback_color(source)
-                self.color_extracted.emit(color)
-                return
+                # Try to load image with PIL
+                try:
+                    pil_image = PILImage.open(source)
+                except Exception as e:
+                    logger.warning(
+                        "[ImageColorSampler] Failed to open image %s: %s",
+                        source,
+                        str(e)
+                    )
+                    color = self._get_fallback_color(source)
+                    self.color_extracted.emit(color)
+                    return
 
             # Resize for sampling
             pil_image.thumbnail((self._sample_size, self._sample_size), PILImage.Resampling.LANCZOS)
@@ -209,14 +257,29 @@ class ImageColorSampler(QObject):
                         i, hex_color, weight * 100
                     )
             
-            # Find the cluster with the highest weight (most frequent color)
-            dominant_idx = np.argmax(weights)
+            # Choose the primary color
+            if self._prefer_bright_primary:
+                # Compute perceived brightness for each centroid
+                brightness = np.array([self._perceived_brightness(c) for c in centroids])
+                # Consider only clusters above minimum weight; if none, consider all
+                candidates = np.where(weights >= self._min_cluster_weight)[0]
+                if len(candidates) == 0:
+                    candidates = np.arange(len(centroids))
+                # Select the candidate with highest brightness
+                dominant_idx = candidates[np.argmax(brightness[candidates])]
+                reason = "brightest"
+            else:
+                # Default behavior: pick the most frequent color
+                dominant_idx = np.argmax(weights)
+                reason = "most frequent"
+
             dominant_centroid = centroids[dominant_idx]
             dominant_hex = self._rgb_to_hex(dominant_centroid)
             
             if self._enable_debug:
                 logger.debug(
-                    "[ImageColorSampler] Selected dominant color: %s (weight: %.2f%%)",
+                    "[ImageColorSampler] Selected %s color: %s (weight: %.2f%%)",
+                    reason,
                     dominant_hex,
                     weights[dominant_idx] * 100
                 )
@@ -249,6 +312,19 @@ class ImageColorSampler(QObject):
         else:
             r, g, b = int(rgb[0]), int(rgb[1]), int(rgb[2])
         return f"#{r:02X}{g:02X}{b:02X}"
+
+    @staticmethod
+    def _perceived_brightness(rgb: np.ndarray) -> float:
+        """Compute perceived brightness using standard coefficients.
+
+        Returns a value in [0, 255].
+        """
+        if isinstance(rgb, np.ndarray):
+            r, g, b = float(rgb[0]), float(rgb[1]), float(rgb[2])
+        else:
+            r, g, b = float(rgb[0]), float(rgb[1]), float(rgb[2])
+        # ITU-R BT.601 luma approximation
+        return 0.299 * r + 0.587 * g + 0.114 * b
 
     @staticmethod
     def _get_fallback_color(source: str) -> str:

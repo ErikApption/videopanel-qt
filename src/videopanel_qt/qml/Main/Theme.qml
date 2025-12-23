@@ -116,8 +116,8 @@ QtObject {
     property Connections _imageSamplerConnections: Connections {
         target: imageSampler
         function onColor_extracted(primaryColor) {
-            theme._extractedPrimaryColor = primaryColor
-            theme._extractedSecondaryColor = Qt.lighter(primaryColor, 1.3)
+            theme._extractedPrimaryColor = Qt.lighter(primaryColor, 1.5)
+            theme._extractedSecondaryColor = primaryColor
             theme._useExtractedColors = true
             console.log("Theme colors extracted from image:", primaryColor)
         }

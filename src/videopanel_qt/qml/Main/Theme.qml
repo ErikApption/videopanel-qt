@@ -1,12 +1,21 @@
 pragma Singleton
 import QtQml
 import QtQuick
+import ImageColorSampler 1.0
 
 QtObject {
     id: theme
 
     // Theme mode: "dark" or "light"
     property string mode: "dark"
+    
+    // Image source for color extraction (set this to extract colors from an image)
+    property string colorSourceImage: ""
+    
+    // Internal flags
+    property bool _useExtractedColors: false
+    property color _extractedPrimaryColor: "#cde4ff"
+    property color _extractedSecondaryColor: "#9bbfe6"
     
     // Function to toggle between themes
     function toggleTheme() {
@@ -55,7 +64,8 @@ QtObject {
     property QtObject darkTheme: QtObject {
         readonly property color textPrimary: "#FFFFFF"
         readonly property color textSecondary: "#CCFFFFFF"
-        readonly property color valueDefault: '#cde4ff'
+        readonly property color valueDefault: _useExtractedColors ? _extractedPrimaryColor : '#cde4ff'
+        readonly property color valueSecondary: _useExtractedColors ? _extractedSecondaryColor : '#9bbfe6'
         readonly property color border: "#00555555"
         readonly property color overlayBackground: '#00000000'
         readonly property color topBarBackground: '#85000000'
@@ -69,7 +79,8 @@ QtObject {
     property QtObject lightTheme: QtObject {
         readonly property color textPrimary: "#000000"
         readonly property color textSecondary: "#CC000000"
-        readonly property color valueDefault: '#1a3557'
+        readonly property color valueDefault: _useExtractedColors ? Qt.darker(_extractedPrimaryColor, 1.5) : '#1a3557'
+        readonly property color valueSecondary: _useExtractedColors ? Qt.darker(_extractedSecondaryColor, 1.5) : '#285081'
         readonly property color border: "#40CCCCCC"
         readonly property color overlayBackground: '#00FFFFFF'
         readonly property color topBarBackground: '#85FFFFFF'
@@ -86,10 +97,50 @@ QtObject {
     readonly property color textPrimary: currentTheme.textPrimary
     readonly property color textSecondary: currentTheme.textSecondary
     readonly property color valueDefault: currentTheme.valueDefault
+    readonly property color valueSecondary: currentTheme.valueSecondary
     readonly property color border: currentTheme.border
     readonly property color overlayBackground: currentTheme.overlayBackground
     readonly property color topBarBackground: currentTheme.topBarBackground
     readonly property color bottomBarBackground: currentTheme.bottomBarBackground
     readonly property color progressBackground: currentTheme.progressBackground
     readonly property color progressFill: currentTheme.progressFill
+    
+    // Image color sampler for dynamic color extraction
+    property ImageColorSampler imageSampler: ImageColorSampler {
+        sample_size: 32
+        n_clusters: 5
+        enable_debug: false
+    }
+    
+    // Handle color extraction signal
+    property Connections _imageSamplerConnections: Connections {
+        target: imageSampler
+        function onColor_extracted(primaryColor) {
+            theme._extractedPrimaryColor = primaryColor
+            theme._extractedSecondaryColor = Qt.lighter(primaryColor, 1.3)
+            theme._useExtractedColors = true
+            console.log("Theme colors extracted from image:", primaryColor)
+        }
+    }
+    
+    // Monitor colorSourceImage changes
+    onColorSourceImageChanged: {
+        if (colorSourceImage !== "") {
+            imageSampler.image_source = colorSourceImage
+        } else {
+            // Reset to default colors when no image
+            _useExtractedColors = false
+        }
+    }
+    
+    // Function to set the image source for color extraction
+    function extractColorsFromImage(imagePath) {
+        colorSourceImage = imagePath
+    }
+    
+    // Function to reset to default colors
+    function resetToDefaultColors() {
+        colorSourceImage = ""
+        _useExtractedColors = false
+    }
 }

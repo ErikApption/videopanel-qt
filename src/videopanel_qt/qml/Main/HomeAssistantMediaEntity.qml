@@ -18,13 +18,7 @@ Rectangle {
     property color channelColor: "#FFFFFF"  // White for channel
     property color artistColor: "#FF5555"  // Red for artist (overridden by image colors)
     property color songColor: Theme.valueDefault  // Default value color for song (overridden by image colors)
-    
-    // Internal properties for derived colors from entityPicture
-    property color _derivedArtistColor: artistColor
-    property color _derivedSongColor: songColor
-    property bool _useImageColors: true  // Enable automatic color extraction
-    property bool _colorsExtracted: false  // Track when color extraction is complete
-    
+       
     property color borderColor: Theme.border
     property real borderWidth: 1
     property real cornerRadius: 8
@@ -119,19 +113,7 @@ Rectangle {
             parsedSong = value.trim();
         }
     }
-    
-    // Image color sampler for extracting dominant colors
-    ImageColorSampler {
-        id: colorSampler
-        enableDebug: false  // Set to true to see sampling details
-        
-        onColorExtracted: function(primaryColor) {
-            // Create two shades of the primary color
-            _derivedArtistColor = Qt.lighter(primaryColor, 1.2);
-            _derivedSongColor = Qt.darker(primaryColor, 1.15);
-            _colorsExtracted = true;  // Signal that colors are ready
-        }
-    }
+
     
     // Layout for image and text content
     RowLayout {
@@ -184,7 +166,7 @@ Rectangle {
             Text {
                 id: titleText
                 text: entityTitle
-                color: titleColor
+                color: Theme.textPrimary
                 font.pixelSize: titleFontSize
                 font.bold: titleBold
                 font.family: Theme.family
@@ -203,7 +185,7 @@ Rectangle {
             Text {
                 id: channelText
                 text: parsedChannel
-                color: channelColor
+                color: Theme.textPrimary
                 font.pixelSize: channelFontSize
                 font.bold: channelBold
                 font.family: Theme.family
@@ -222,7 +204,7 @@ Rectangle {
             Text {
                 id: artistText
                 text: parsedArtist
-                color: entityPicture !== "" ? _derivedArtistColor : artistColor
+                color: Theme.valueDefault
                 font.pixelSize: artistFontSize
                 font.bold: artistBold
                 font.family: Theme.family
@@ -250,7 +232,7 @@ Rectangle {
             Text {
                 id: songText
                 text: parsedSong
-                color: entityPicture !== "" ? _derivedSongColor : songColor
+                color: Theme.valueSecondary
                 font.pixelSize: songFontSize
                 font.bold: songBold
                 font.family: Theme.family
@@ -284,27 +266,6 @@ Rectangle {
         }
     }
     
-    // Smooth color transitions
-    Behavior on channelColor {
-        ColorAnimation {
-            duration: 300
-            easing.type: Easing.OutQuad
-        }
-    }
-    
-    Behavior on _derivedArtistColor {
-        ColorAnimation {
-            duration: 300
-            easing.type: Easing.OutQuad
-        }
-    }
-    
-    Behavior on _derivedSongColor {
-        ColorAnimation {
-            duration: 300
-            easing.type: Easing.OutQuad
-        }
-    }
     
     // Function to update entity data (can be called from Python or other QML)
     function updateEntity(title, value) {

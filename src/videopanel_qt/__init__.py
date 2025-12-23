@@ -13,6 +13,7 @@ from .entity_data import EntityData
 from .entity_group import EntityGroupData
 from .websocket_client import WebSocketClient
 from .screensaver_manager import ScreenSaverManager
+from .image_color_sampler import ImageColorSampler
 
 __all__ = [
     "PlaylistManager", 
@@ -23,5 +24,6 @@ __all__ = [
     "EntityGroupData",
     "WebSocketClient",
     "register_entity_types",
-    "ScreenSaverManager"
+    "ScreenSaverManager",
+    "ImageColorSampler"
 ]

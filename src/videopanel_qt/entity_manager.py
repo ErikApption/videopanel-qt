@@ -12,6 +12,7 @@ import yaml
 from .entity_data import EntityData
 from .entity_group import EntityGroupData
 from .websocket_client import WebSocketClient
+from .image_color_sampler import ImageColorSampler
 
 # Import for type hints
 if True:  # TYPE_CHECKING equivalent
@@ -745,3 +746,4 @@ def register_entity_types():
     """Register the entity types with QML"""
     qmlRegisterType(EntityGroupData, "EntityManager", 1, 0, "EntityData")
     qmlRegisterType(EntityManager, "EntityManager", 1, 0, "EntityManager")
+    qmlRegisterType(ImageColorSampler, "ImageColorSampler", 1, 0, "ImageColorSampler")

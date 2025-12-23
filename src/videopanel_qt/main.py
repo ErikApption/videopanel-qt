@@ -53,6 +53,7 @@ from videopanel_qt.config_models_pydantic import ConfigLoader
 from videopanel_qt.playlist_manager import PlaylistManager, VideoItem, HomeAssistantService
 from videopanel_qt.entity_manager import EntityManager, register_entity_types
 from videopanel_qt.screensaver_manager import ScreenSaverManager
+from videopanel_qt.image_color_sampler import ImageColorSampler
 
 def truncate_title(title: str, max_words: int = 10) -> str:
     """

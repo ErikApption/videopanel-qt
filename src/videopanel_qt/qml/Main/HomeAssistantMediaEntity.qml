@@ -32,6 +32,10 @@ Rectangle {
     property bool songBold: true
     property real spacing: 0
     property real padding: 12
+    // Dynamic color extraction control
+    property bool _useImageColors: true
+    // Bind extraction completion to Theme state
+    property bool _colorsExtracted: Theme._useExtractedColors
     
     // Parsed media components
     property string parsedChannel: ""
@@ -51,23 +55,16 @@ Rectangle {
     onEntityValueChanged: parseMediaValue()
     onEntityPictureChanged: {
         if (_useImageColors && entityPicture !== "") {
-            colorSampler.imageSource = entityPicture;
-            _colorsExtracted = false;  // Reset when new image loads
+            Theme.extractColorsFromImage(entityPicture)
         } else {
-            // Reset to default colors when no image
-            _derivedArtistColor = artistColor;
-            _derivedSongColor = songColor;
-            _colorsExtracted = true;  // No extraction needed, show text immediately
+            Theme.resetToDefaultColors()
         }
     }
     
     Component.onCompleted: {
         parseMediaValue()
         if (_useImageColors && entityPicture !== "") {
-            colorSampler.imageSource = entityPicture;
-            _colorsExtracted = false;  // Wait for extraction
-        } else {
-            _colorsExtracted = true;  // No extraction needed
+            Theme.extractColorsFromImage(entityPicture)
         }
     }
     

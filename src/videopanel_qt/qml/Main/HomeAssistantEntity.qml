@@ -86,8 +86,54 @@ Rectangle {
         }
     }
     
+    // Harmonize raw valueColor overrides with Theme palette
+    function _harmonizeColor(col) {
+        var c = (col || "").toString();
+        if (!c) return Theme.palettePrimary;
+        var u = c.toUpperCase();
+        switch (u) {
+            // Warning / Alert tones
+            case "#FF9800": // opening:on (orange)
+            case "#FFC107": // generic on (amber)
+            case "#FF5722": // power (deep orange)
+            case "#F44336": // problem/smoke/CO alarm (red)
+                return Theme.paletteWarning();
+            // Success / OK greens
+            case "#4CAF50": // success green
+            case "#8BC34A": // occupancy/motion ok
+            case "#00E676": // accent green
+                return Theme.paletteSuccess();
+            // Muted / Disabled grays
+            case "#757575": // off/disabled gray
+            case "#9E9E9E": // medium gray
+            case "#BDBDBD": // light gray
+                return Theme.paletteMuted();
+            // Primary family (blues/cyans/indigos)
+            case "#4A9EFF": // temperature blue
+            case "#2196F3": // blue
+            case "#03A9F4": // light blue
+            case "#00BCD4": // cyan
+            case "#3F51B5": // indigo
+                return Theme.mode === "light" ? Theme.paletteDark(1.4) : Theme.paletteLight(1.2);
+            // Secondary family (purples)
+            case "#9C27B0": // energy (purple)
+            case "#673AB7": // deep purple
+            case "#7E57C2": // purple shade
+                return Theme.paletteSecondary;
+            // Dim / Surface
+            case "#607D8B": // blue gray
+                return Theme.paletteDim;
+            // Bright accents
+            case "#FFFFFF":
+                return Theme.paletteBright;
+            default:
+                // If extracted colors are active, bias to palette; otherwise keep the color
+                return Theme._useExtractedColors ? Theme.palettePrimary : c;
+        }
+    }
+
     onValueColorChanged: {
-        _displayValueColor = valueColor
+        _displayValueColor = _harmonizeColor(valueColor)
     }
     
     // Fade transition when entity cycles
@@ -112,7 +158,7 @@ Rectangle {
                 entityContainer._displayTitle = entityContainer.entityTitle
                 entityContainer._displayValue = entityContainer.entityValue
                 entityContainer._displayIcon = entityContainer.entityIcon
-                entityContainer._displayValueColor = entityContainer.valueColor
+                        entityContainer._displayValueColor = entityContainer._harmonizeColor(entityContainer.valueColor)
             }
         }
         NumberAnimation {
@@ -131,7 +177,7 @@ Rectangle {
         _displayIcon = entityIcon
         // Use Qt.callLater to ensure valueColor binding has been evaluated
         Qt.callLater(function() {
-            _displayValueColor = valueColor
+            _displayValueColor = _harmonizeColor(valueColor)
             _initialized = true
         })
         

@@ -104,6 +104,33 @@ QtObject {
     readonly property color bottomBarBackground: currentTheme.bottomBarBackground
     readonly property color progressBackground: currentTheme.progressBackground
     readonly property color progressFill: currentTheme.progressFill
+
+    // Palette API (derived from current theme or extracted colors)
+    readonly property color palettePrimary: valueDefault
+    readonly property color paletteSecondary: valueSecondary
+    readonly property color paletteBright: Qt.lighter(palettePrimary, 1.5)
+    readonly property color paletteDim: Qt.darker(palettePrimary, 1.3)
+
+    // Helper functions to create variants harmonized with the active palette
+    function paletteLight(factor) {
+        var f = (factor === undefined || factor === null) ? 1.3 : factor;
+        return Qt.lighter(palettePrimary, f);
+    }
+    function paletteDark(factor) {
+        var f = (factor === undefined || factor === null) ? 1.2 : factor;
+        return Qt.darker(palettePrimary, f);
+    }
+    function paletteWarning() {
+        // Slightly brighter in dark mode; darker in light mode for contrast
+        return mode === "light" ? Qt.darker(palettePrimary, 1.7) : Qt.lighter(palettePrimary, 1.2);
+    }
+    function paletteSuccess() {
+        // Use secondary as a base and adjust per theme
+        return mode === "light" ? Qt.darker(paletteSecondary, 1.6) : Qt.lighter(paletteSecondary, 1.2);
+    }
+    function paletteMuted() {
+        return Qt.darker(paletteSecondary, 1.8);
+    }
     
     // Image color sampler for dynamic color extraction
     property ImageColorSampler imageSampler: ImageColorSampler {

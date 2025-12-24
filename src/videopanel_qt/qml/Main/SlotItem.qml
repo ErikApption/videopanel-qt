@@ -48,6 +48,52 @@ Item {
         return col;
     }
 
+    // Map known device-class override colors to harmonious palette variants
+    function _harmonizeColor(col) {
+        var c = (col || "").toString();
+        if (!c) return Theme.palettePrimary;
+        var u = c.toUpperCase();
+        switch (u) {
+            // Warning / Alert tones
+            case "#FF9800": // opening:on (orange)
+            case "#FFC107": // generic on (amber)
+            case "#FF5722": // power (deep orange)
+            case "#F44336": // problem/smoke/CO alarm (red)
+                return Theme.paletteWarning();
+            // Success / OK greens
+            case "#4CAF50": // success green
+            case "#8BC34A": // occupancy/motion ok
+            case "#00E676": // accent green
+                return Theme.paletteSuccess();
+            // Muted / Disabled grays
+            case "#757575": // off/disabled gray
+            case "#9E9E9E": // medium gray
+            case "#BDBDBD": // light gray
+                return Theme.paletteMuted();
+            // Primary family (blues/cyans/indigos)
+            case "#4A9EFF": // temperature blue
+            case "#2196F3": // blue
+            case "#03A9F4": // light blue
+            case "#00BCD4": // cyan
+            case "#3F51B5": // indigo
+                return Theme.mode === "light" ? Theme.paletteDark(1.4) : Theme.paletteLight(1.2);
+            // Secondary family (purples)
+            case "#9C27B0": // energy (purple)
+            case "#673AB7": // deep purple
+            case "#7E57C2": // purple shade
+                return Theme.paletteSecondary;
+            // Dim / Surface
+            case "#607D8B": // blue gray
+                return Theme.paletteDim;
+            // Bright accents
+            case "#FFFFFF":
+                return Theme.paletteBright;
+            default:
+                // If extracted colors are active, bias to palette; otherwise keep the color
+                return Theme._useExtractedColors ? Theme.palettePrimary : c;
+        }
+    }
+
     // Home Assistant entity view (bind directly to live QObject)
     HomeAssistantEntity {
         anchors.top: parent.top
@@ -124,7 +170,7 @@ Item {
             return s && s.props && s.props.entityIcon ? String(s.props.entityIcon) : "";
         }
         
-        valueColor: _maybeDarkenColor(_obj && _obj.valueColor ? _obj.valueColor : Theme.valueDefault)
+        valueColor: _maybeDarkenColor(_harmonizeColor(_obj && _obj.valueColor ? _obj.valueColor : Theme.valueDefault))
         
         // Debug logging for entity property changes
         onEntityTitleChanged: {
@@ -189,7 +235,7 @@ Item {
         
         entityIcon: _obj ? _obj.entityIcon : ""
         entityPicture: _obj ? _obj.entityPicture : ""
-    valueColor: _maybeDarkenColor(_obj ? _obj.valueColor : Theme.valueDefault)
+    valueColor: _maybeDarkenColor(_harmonizeColor(_obj ? _obj.valueColor : Theme.valueDefault))
         
         // Optional custom image size from slot props
         imageSize: {

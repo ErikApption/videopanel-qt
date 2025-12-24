@@ -227,13 +227,48 @@ class EntityManager(QObject):
         state_str = str(state).lower()
         
         # Device class specific colors
-        if device_class == "opening":
+        if device_class == "opening" or device_class in ("door", "window"):
             # For opening sensors: open=orange, closed=green
             return "#FF9800" if state_str == "on" else "#4CAF50"
         elif device_class == "temperature":
             return "#4A9EFF"  # Blue for temperature
         elif device_class == "humidity":
             return "#4CAF50"  # Green for humidity
+        elif device_class == "power":
+            return "#FF5722"  # Deep orange for power
+        elif device_class == "energy":
+            return "#9C27B0"  # Purple for energy
+        elif device_class == "voltage":
+            return "#3F51B5"  # Indigo for voltage
+        elif device_class == "current":
+            return "#00BCD4"  # Cyan for current
+        elif device_class in ("pressure", "atmospheric_pressure"):
+            return "#2196F3"  # Blue for pressure
+        elif device_class in ("illuminance", "light"):
+            return "#FFC107"  # Amber for light/illuminance
+        elif device_class == "signal_strength":
+            return "#03A9F4"  # Light blue for signal strength
+        elif device_class in ("smoke", "carbon_monoxide", "gas", "problem"):
+            # Binary sensors indicating problems: red when active, muted when inactive
+            if state_str in ("on", "detected", "active"):
+                return "#F44336"
+            else:
+                return "#757575"
+        elif device_class in ("moisture", "water"):
+            # Leak/moisture: blue when active
+            if state_str in ("on", "detected", "wet"):
+                return "#03A9F4"
+            else:
+                return "#757575"
+        elif device_class in ("occupancy", "motion", "presence"):
+            # Presence/motion: green when active
+            if state_str in ("on", "detected", "home", "occupied"):
+                return "#8BC34A"
+            else:
+                return "#757575"
+        elif device_class == "connectivity":
+            # Connectivity: green when connected
+            return "#4CAF50" if state_str in ("on", "connected") else "#757575"
         
         # Binary sensor / switch generic on/off coloring (only if no attribute path)
         if not has_attr_path:
@@ -243,8 +278,8 @@ class EntityManager(QObject):
             if state_str in ("on", "off"):
                 return "#FFC107" if state_str == "on" else "#757575"
         
-        # Default: no color override (will use Theme default)
-        return "#cde4ff"
+        # Default: no color override (UI will use Theme.valueDefault / extracted palette)
+        return ""
 
     def _split_entity_and_attribute(self, eid: str) -> tuple[str, Optional[list[str]]]:
         """Split an entity reference into base entity id and optional attribute path.

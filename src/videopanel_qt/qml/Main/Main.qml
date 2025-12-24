@@ -18,6 +18,11 @@ Window {
     property string currentPlaylistName: ""
     property bool isBrowserMinimized: false
     property string pausedPlaybackState: ""
+    
+    // Mouse tracking for overlay auto-hide
+    property bool barsVisible: true
+    property point lastMousePos: Qt.point(0, 0)
+    property real mouseMovementThreshold: 10
 
     // Custom font loader for the main window
     property FontLoader montserratFont: FontLoader {
@@ -172,6 +177,25 @@ Window {
     
     // Universal key handler for any key press in fullscreen mode
     Keys.onPressed: function(event) {
+        // Escape key - exit fullscreen or quit
+        if (event.key === Qt.Key_Escape) {
+            console.log("Escape key pressed")
+            if (mainWindow.isFullScreen) {
+                console.log("Exiting fullscreen mode")
+                mainWindow.visibility = Window.Windowed
+            }
+            event.accepted = true
+            return
+        }
+        
+        // Q key - quit application (in fullscreen)
+        if (mainWindow.isFullScreen && event.key === Qt.Key_Q) {
+            console.log("Q key pressed in fullscreen mode, closing application")
+            event.accepted = true
+            Qt.quit()
+            return
+        }
+        
         // Theme toggle shortcut (T key)
         if (event.key === Qt.Key_T && event.modifiers === Qt.NoModifier) {
             console.log("Toggling theme from " + Theme.mode + " to " + (Theme.mode === "dark" ? "light" : "dark"))
@@ -199,12 +223,6 @@ Window {
                 event.accepted = true
                 return
             }
-        }
-        
-        if (mainWindow.isFullScreen && event.key === Qt.Key_Q) {
-            console.log("Key pressed in fullscreen mode (" + event.key + "), closing application")
-            event.accepted = true
-            Qt.quit()
         }
     }
 
@@ -246,6 +264,52 @@ Window {
     }
 
     // Inactivity tracking now handled by Python SystemIdleMonitor via DBus
+    
+    // Mouse inactivity timer to restore bars
+    Timer {
+        id: mouseInactivityTimer
+        interval: 3000  // 3 seconds of no movement
+        running: false
+        repeat: false
+        onTriggered: {
+            if (!mainWindow.barsVisible) {
+                console.log("Mouse inactive, showing bars")
+                mainWindow.barsVisible = true
+            }
+        }
+    }
+    
+    // Global mouse area to track movement
+    MouseArea {
+        id: mouseTracker
+        anchors.fill: parent
+        z: 0
+        hoverEnabled: true
+        propagateComposedEvents: true
+        
+        onPositionChanged: function(mouse) {
+            if (!mainWindow.isFullScreen) return
+            
+            var dx = Math.abs(mouse.x - mainWindow.lastMousePos.x)
+            var dy = Math.abs(mouse.y - mainWindow.lastMousePos.y)
+            var movement = Math.sqrt(dx * dx + dy * dy)
+            
+            if (movement > mainWindow.mouseMovementThreshold) {
+                if (mainWindow.barsVisible) {
+                    console.log("Significant mouse movement, hiding bars")
+                    mainWindow.barsVisible = false
+                }
+                mouseInactivityTimer.restart()
+            }
+            
+            mainWindow.lastMousePos = Qt.point(mouse.x, mouse.y)
+        }
+        
+        onClicked: function(mouse) {
+            // Don't consume clicks, let them propagate
+            mouse.accepted = false
+        }
+    }
 
     MediaPlayer {
         id: mediaPlayer
@@ -320,6 +384,11 @@ Window {
                 color: Theme.topBarBackground
                 border.color: Theme.border
                 border.width: 1
+                opacity: mainWindow.barsVisible ? 1.0 : 0.0
+                
+                Behavior on opacity {
+                    NumberAnimation { duration: 300; easing.type: Easing.InOutQuad }
+                }
 
                 // Top bar: 3 configurable slots from Python
                 RowLayout {
@@ -385,6 +454,11 @@ Window {
                 color: Theme.bottomBarBackground
                 border.color: Theme.border
                 border.width: 1
+                opacity: mainWindow.barsVisible ? 1.0 : 0.0
+                
+                Behavior on opacity {
+                    NumberAnimation { duration: 300; easing.type: Easing.InOutQuad }
+                }
 
                 // Bottom bar: 3 configurable slots from Python
                 RowLayout {
@@ -433,6 +507,63 @@ Window {
                             slotIndex: 2
                             debug: mainWindow.debug
                             mediaPlayer: mediaPlayer
+                        }
+                    }
+                }
+            }
+            
+            // Center button to open browser (visible when bars are hidden)
+            Rectangle {
+                id: centerButton
+                z: 2
+                anchors.centerIn: parent
+                width: 200
+                height: 80
+                radius: 10
+                color: Theme.topBarBackground
+                border.color: Theme.border
+                border.width: 2
+                opacity: (!mainWindow.barsVisible && mainWindow.isFullScreen && typeof onClickUrl !== "undefined" && onClickUrl !== "") ? 1.0 : 0.0
+                visible: opacity > 0
+                
+                Behavior on opacity {
+                    NumberAnimation { duration: 300; easing.type: Easing.InOutQuad }
+                }
+                
+                Text {
+                    anchors.centerIn: parent
+                    text: "Open Browser"
+                    font.pixelSize: 20
+                    font.family: mainWindow.montserratFont.name
+                    color: Theme.textPrimary
+                }
+                
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    
+                    onEntered: {
+                        parent.color = Qt.lighter(Theme.topBarBackground, 1.2)
+                    }
+                    
+                    onExited: {
+                        parent.color = Theme.topBarBackground
+                    }
+                    
+                    onClicked: {
+                        if (typeof onClickUrl !== "undefined" && onClickUrl !== "" && typeof browserLauncher !== "undefined") {
+                            console.log("Center button clicked, opening browser to:", onClickUrl)
+                            // Track playback state
+                            if (mediaPlayer.playbackState === MediaPlayer.PlayingState) {
+                                mainWindow.pausedPlaybackState = "playing"
+                                mediaPlayer.pause()
+                            } else {
+                                mainWindow.pausedPlaybackState = "paused"
+                            }
+                            mainWindow.isBrowserMinimized = true
+                            mainWindow.visibility = Window.Minimized
+                            browserLauncher.openChromiumFullscreen(onClickUrl)
                         }
                     }
                 }

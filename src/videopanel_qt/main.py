@@ -59,10 +59,15 @@ import subprocess
 class BrowserLauncher(QObject):
     """QObject to launch browser from QML"""
     
+    chromiumClosed = Signal()
+    
     def __init__(self):
         super().__init__()
         self.logger = logging.getLogger(__name__)
         self.chromium_process = None
+        self._monitor_timer = QTimer()
+        self._monitor_timer.setInterval(500)  # Check every 500ms
+        self._monitor_timer.timeout.connect(self._check_chromium_alive)
     
     @Slot(str)
     def openChromiumFullscreen(self, url: str):
@@ -89,6 +94,8 @@ class BrowserLauncher(QObject):
             stdout=subprocess.DEVNULL, 
             stderr=subprocess.DEVNULL,
             start_new_session=True)
+            # Start monitoring for process exit
+            self._monitor_timer.start()
         except FileNotFoundError:
             # Try alternative chromium command names
             try:
@@ -102,14 +109,28 @@ class BrowserLauncher(QObject):
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 start_new_session=True)
+                # Start monitoring for process exit
+                self._monitor_timer.start()
             except FileNotFoundError:
                 self.logger.error("Chromium not found on system. Install chromium-browser or chromium")
         except Exception as e:
             self.logger.error(f"Failed to launch Chromium: {e}")
     
+    def _check_chromium_alive(self):
+        """Check if Chromium process is still running."""
+        if self.chromium_process:
+            poll_result = self.chromium_process.poll()
+            if poll_result is not None:
+                # Process has exited
+                self.logger.info(f"Chromium process exited with code {poll_result}")
+                self.chromium_process = None
+                self._monitor_timer.stop()
+                self.chromiumClosed.emit()
+    
     @Slot()
     def closeChromium(self):
         """Close the Chromium browser process if it's running."""
+        self._monitor_timer.stop()
         if self.chromium_process:
             try:
                 self.logger.info("Closing Chromium process")
@@ -126,6 +147,7 @@ class BrowserLauncher(QObject):
             except Exception as e:
                 self.logger.warning(f"Failed to close Chromium: {e}")
                 self.chromium_process = None
+
 
 def truncate_title(title: str, max_words: int = 10) -> str:
     """
@@ -1041,9 +1063,9 @@ def main():
             browser_launcher.closeChromium()
         except Exception:
             pass
-        # Restore window
+        # Restore window to fullscreen
         try:
-            root_object.showMaximized()
+            root_object.showFullScreen()
             root_object.requestActivate()
             root_object.setProperty("isBrowserMinimized", False)
         except Exception:
@@ -1058,6 +1080,9 @@ def main():
 
     # Hook idle monitor timeout
     idle_monitor.timeoutReached.connect(restore_from_inactivity)
+    
+    # Hook Chromium process exit detection
+    browser_launcher.chromiumClosed.connect(restore_from_inactivity)
 
     # Track minimize/maximize transitions from QML
     def on_isBrowserMinimizedChanged():

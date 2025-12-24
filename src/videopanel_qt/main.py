@@ -52,8 +52,80 @@ from PySide6.QtCore import QTimer, QUrl, QObject, Signal, QCoreApplication, QSoc
 from videopanel_qt.config_models_pydantic import ConfigLoader
 from videopanel_qt.playlist_manager import PlaylistManager, VideoItem, HomeAssistantService
 from videopanel_qt.entity_manager import EntityManager, register_entity_types
-from videopanel_qt.screensaver_manager import ScreenSaverManager
+from videopanel_qt.screensaver_manager import ScreenSaverManager, SystemIdleMonitor
 from videopanel_qt.image_color_sampler import ImageColorSampler
+import subprocess
+
+class BrowserLauncher(QObject):
+    """QObject to launch browser from QML"""
+    
+    def __init__(self):
+        super().__init__()
+        self.logger = logging.getLogger(__name__)
+        self.chromium_process = None
+    
+    @Slot(str)
+    def openChromiumFullscreen(self, url: str):
+        """Open Chromium browser in fullscreen kiosk mode with the specified URL."""
+        if not url:
+            self.logger.warning("No URL provided for browser launch")
+            return
+        
+        # Close any existing Chromium process first
+        self.closeChromium()
+        
+        try:
+            # Launch Chromium in kiosk mode (fullscreen)
+            # --kiosk puts it in fullscreen without UI
+            # --start-fullscreen is an alternative that allows F11 to exit
+            self.logger.info(f"Launching Chromium in fullscreen to: {url}")
+            self.chromium_process = subprocess.Popen([
+                'chromium-browser',
+#                '--kiosk',
+                '--force-device-scale-factor=1.5',
+                '--start-fullscreen',
+                url
+            ], 
+            stdout=subprocess.DEVNULL, 
+            stderr=subprocess.DEVNULL,
+            start_new_session=True)
+        except FileNotFoundError:
+            # Try alternative chromium command names
+            try:
+                self.logger.info("chromium-browser not found, trying chromium")
+                self.chromium_process = subprocess.Popen([
+                    'chromium',
+                    '--kiosk',
+                    '--start-fullscreen',
+                    url
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True)
+            except FileNotFoundError:
+                self.logger.error("Chromium not found on system. Install chromium-browser or chromium")
+        except Exception as e:
+            self.logger.error(f"Failed to launch Chromium: {e}")
+    
+    @Slot()
+    def closeChromium(self):
+        """Close the Chromium browser process if it's running."""
+        if self.chromium_process:
+            try:
+                self.logger.info("Closing Chromium process")
+                # Kill the process group (all child processes)
+                import os
+                import signal
+                try:
+                    os.killpg(os.getpgid(self.chromium_process.pid), signal.SIGTERM)
+                except Exception:
+                    # Fallback: just terminate the main process
+                    self.chromium_process.terminate()
+                    self.chromium_process.wait(timeout=5)
+                self.chromium_process = None
+            except Exception as e:
+                self.logger.warning(f"Failed to close Chromium: {e}")
+                self.chromium_process = None
 
 def truncate_title(title: str, max_words: int = 10) -> str:
     """
@@ -882,6 +954,19 @@ def main():
     # Make screen saver manager available to QML
     engine.rootContext().setContextProperty("screenSaverManager", screen_saver_manager)
     
+    # Create and expose browser launcher to QML
+    browser_launcher = BrowserLauncher()
+    engine.rootContext().setContextProperty("browserLauncher", browser_launcher)
+    
+    # Make OnClick URL and inactivity timeout available to QML
+    on_click_url = ""
+    inactivity_seconds = 60  # Default
+    if layout_config and layout_config.on_click:
+        on_click_url = layout_config.on_click.url
+        inactivity_seconds = layout_config.on_click.inactivity_seconds
+    engine.rootContext().setContextProperty("onClickUrl", on_click_url)
+    engine.rootContext().setContextProperty("inactivitySeconds", inactivity_seconds)
+    
     # Get the QML directory inside the package
     qml_dir = os.path.join(os.path.dirname(__file__), "qml")
     qml_dir = os.path.abspath(qml_dir)
@@ -946,11 +1031,63 @@ def main():
         
     else:
         print("[Python] Warning: MediaPlayer not found!")
+
+    # System idle monitor for browser minimize flow (DBus-based)
+    idle_monitor = SystemIdleMonitor(inactivity_seconds)
+
+    def restore_from_inactivity():
+        # Close Chromium
+        try:
+            browser_launcher.closeChromium()
+        except Exception:
+            pass
+        # Restore window
+        try:
+            root_object.showMaximized()
+            root_object.requestActivate()
+            root_object.setProperty("isBrowserMinimized", False)
+        except Exception:
+            pass
+        # Resume playback if QML recorded that it was playing
+        try:
+            paused_state = root_object.property("pausedPlaybackState")
+            if paused_state == "playing" and media_player:
+                media_player.play()
+        except Exception:
+            pass
+
+    # Hook idle monitor timeout
+    idle_monitor.timeoutReached.connect(restore_from_inactivity)
+
+    # Track minimize/maximize transitions from QML
+    def on_isBrowserMinimizedChanged():
+        try:
+            minimized = bool(root_object.property("isBrowserMinimized"))
+        except Exception:
+            minimized = False
+        if minimized:
+            # Start DBus idle monitoring when minimized for browser
+            idle_monitor.start()
+        else:
+            idle_monitor.stop()
+
+    # Connect notify signal if available; also call once to align state
+    try:
+        getattr(root_object, 'isBrowserMinimizedChanged').connect(on_isBrowserMinimizedChanged)
+    except Exception:
+        # If signal not found, rely on explicit calls via QML state changes (best-effort)
+        pass
+    # Initialize based on current state
+    on_isBrowserMinimizedChanged()
     
     # Set up signal handlers for graceful shutdown
     def signal_handler(signum, frame):
         print(f"[Python] Received signal {signum}, shutting down gracefully...")
         screen_saver_manager.cleanup()
+        try:
+            idle_monitor.stop()
+        except Exception:
+            pass
         app.quit()
     
     signal.signal(signal.SIGINT, signal_handler)  # Ctrl+C

@@ -16,6 +16,8 @@ Window {
     property string currentVideo: ""
     property bool isFullScreen: visibility === Window.FullScreen
     property string currentPlaylistName: ""
+    property bool isBrowserMinimized: false
+    property string pausedPlaybackState: ""
 
     // Custom font loader for the main window
     property FontLoader montserratFont: FontLoader {
@@ -199,7 +201,7 @@ Window {
             }
         }
         
-        if (mainWindow.isFullScreen) {
+        if (mainWindow.isFullScreen && event.key === Qt.Key_Q) {
             console.log("Key pressed in fullscreen mode (" + event.key + "), closing application")
             event.accepted = true
             Qt.quit()
@@ -217,6 +219,33 @@ Window {
         // No explicit action needed, just forces UI updates
         {}
     }
+
+    // Inactivity timer for auto-closing browser
+    Timer {
+        id: inactivityTimer
+        interval: (typeof inactivitySeconds !== "undefined" ? inactivitySeconds : 60) * 1000
+        running: false
+        repeat: false
+        onTriggered: {
+            console.log("Inactivity timeout reached, closing browser and restoring app")
+            // Close the Chromium browser
+            if (typeof browserLauncher !== "undefined") {
+                browserLauncher.closeChromium()
+            }
+            // Restore window and resume playback
+            mainWindow.visibility = Window.Maximized
+            mainWindow.requestActivate()
+            mainWindow.isBrowserMinimized = false
+            
+            // Resume video playback if it was playing before
+            if (mainWindow.pausedPlaybackState === "playing") {
+                console.log("Resuming video playback")
+                mediaPlayer.play()
+            }
+        }
+    }
+
+    // Inactivity tracking now handled by Python SystemIdleMonitor via DBus
 
     MediaPlayer {
         id: mediaPlayer
@@ -238,15 +267,30 @@ Window {
 
     // Removed: Blur and effect capture sources
 
-    // Mouse area for fullscreen mode - click anywhere to close
+    // Mouse area for fullscreen mode - click anywhere to open browser
     MouseArea {
         anchors.fill: parent
         enabled: mainWindow.isFullScreen
         acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
         onClicked: function(mouse) {
-            if (mainWindow.isFullScreen) {
-                console.log("Mouse clicked in fullscreen mode, closing application")
-                Qt.quit()
+            if (mainWindow.isFullScreen && typeof onClickUrl !== "undefined" && onClickUrl !== "" && typeof browserLauncher !== "undefined") {
+                console.log("Mouse clicked in fullscreen mode, opening browser to:", onClickUrl)
+                // Track the playback state before pausing
+                if (mediaPlayer.playbackState === MediaPlayer.PlayingState) {
+                    console.log("Pausing video playback")
+                    mainWindow.pausedPlaybackState = "playing"
+                    mediaPlayer.pause()
+                } else {
+                    mainWindow.pausedPlaybackState = "paused"
+                }
+                // Mark that we're minimizing for browser
+                mainWindow.isBrowserMinimized = true
+                // Minimize the window
+                console.log("Minimizing window and starting inactivity timer")
+                mainWindow.visibility = Window.Minimized
+                // Launch browser
+                browserLauncher.openChromiumFullscreen(onClickUrl)
+                // Inactivity is tracked via system DBus in Python
             }
         }
         // Make sure this doesn't block other mouse interactions when not in fullscreen

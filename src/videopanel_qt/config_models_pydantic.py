@@ -50,6 +50,22 @@ class URLRotationItem(BaseModel):
         return v
 
 
+class OnClickConfig(BaseModel):
+    """Configuration for OnClick action."""
+    model_config = ConfigDict(populate_by_name=True)
+    
+    url: str = Field(..., alias='URL')
+    inactivity_seconds: int = Field(60, alias='InactivitySeconds', gt=0)
+
+    @field_validator('url')
+    @classmethod
+    def validate_url(cls, v: str) -> str:
+        """Validate URL."""
+        if not v.startswith(('http://', 'https://')):
+            raise ValueError('URL must be a valid HTTP/HTTPS URL')
+        return v
+
+
 class LayoutItem(BaseModel):
     """Configuration for a layout item."""
     model_config = ConfigDict(populate_by_name=True)
@@ -116,6 +132,7 @@ class LayoutConfig(BaseModel):
     rotation_timer_seconds: Optional[int] = Field(10, alias='RotationTimerSeconds', gt=0)
     url_rotation: List[URLRotationItem] = Field(..., alias='URLRotation')
     layouts: List[Layout] = Field(..., alias='Layouts')
+    on_click: Optional[OnClickConfig] = Field(None, alias='OnClick')
 
     @field_validator('layouts')
     @classmethod

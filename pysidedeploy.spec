@@ -64,7 +64,7 @@ macos.permissions =
 mode = onefile
 
 # extra nuitka arguments. extend as needed for additional data files.
-extra_args = --quiet --noinclude-qt-translations --include-module=scipy._cyutility --include-module=scipy.sparse._csparsetools --include-package=scipy --include-package=sklearn --include-data-dir=fonts=./fonts --include-data-files=playlist.yaml=./playlist.yaml --include-data-files=layout.yaml=./layout.yaml --include-data-files=homeassistant.yaml=./homeassistant.yaml
+extra_args = --quiet --noinclude-qt-translations --include-module=scipy._cyutility --include-module=scipy.sparse._csparsetools --include-package=scipy --include-package=sklearn --include-data-dir=sklearn/utils/_repr_html=./sklearn/utils/_repr_html --include-data-dir=fonts=./fonts --include-data-files=playlist.yaml=./playlist.yaml --include-data-files=layout.yaml=./layout.yaml --include-data-files=homeassistant.yaml=./homeassistant.yaml
 
 [buildozer]
 

@@ -352,3 +352,79 @@ class ScreenSaverManager(QObject):
             self.logger.info("Cleaning up power management inhibitions on exit")
             self.prevent_screen_saver(False)
 
+
+class SystemIdleMonitor(QObject):
+    """Monitors system-wide user inactivity using D-Bus and emits a timeout when threshold is reached.
+
+    Primary method:
+    - org.freedesktop.ScreenSaver.GetSessionIdleTime (session bus)
+
+    Fallback:
+    - Simple countdown if D-Bus is unavailable (best-effort)
+    """
+
+    timeoutReached = Signal()
+    activityDetected = Signal(int)  # emits current idle seconds
+
+    def __init__(self, threshold_seconds: int):
+        super().__init__()
+        self.logger = logging.getLogger(__name__)
+        self.threshold_seconds = max(1, int(threshold_seconds))
+        self._timer = QTimer()
+        self._timer.setInterval(1000)
+        self._timer.timeout.connect(self._poll_idle_time)
+        self._dbus_available = self._check_dbus_available()
+        self._fallback_remaining = self.threshold_seconds
+
+    def _check_dbus_available(self) -> bool:
+        try:
+            import dbus  # type: ignore
+            _ = dbus.SessionBus()
+            return True
+        except Exception as e:
+            self.logger.warning(f"SystemIdleMonitor: D-Bus not available, fallback mode: {e}")
+            return False
+
+    @Slot()
+    def start(self):
+        """Start monitoring system idle time."""
+        self._fallback_remaining = self.threshold_seconds
+        if not self._timer.isActive():
+            self._timer.start()
+            self.logger.info(f"SystemIdleMonitor started (threshold={self.threshold_seconds}s, dbus={self._dbus_available})")
+
+    @Slot()
+    def stop(self):
+        """Stop monitoring."""
+        if self._timer.isActive():
+            self._timer.stop()
+            self.logger.info("SystemIdleMonitor stopped")
+
+    def _poll_idle_time(self):
+        try:
+            if self._dbus_available:
+                import dbus  # type: ignore
+                bus = dbus.SessionBus()
+                obj = bus.get_object('org.freedesktop.ScreenSaver', '/org/freedesktop/ScreenSaver')
+                iface = dbus.Interface(obj, 'org.freedesktop.ScreenSaver')
+                idle_seconds = int(iface.GetSessionIdleTime())
+                # Emit activity signal for observers
+                try:
+                    self.activityDetected.emit(idle_seconds)
+                except Exception:
+                    pass
+                if idle_seconds >= self.threshold_seconds:
+                    self.logger.info(f"SystemIdleMonitor: inactivity threshold reached ({idle_seconds}s)")
+                    self.timeoutReached.emit()
+                    self.stop()
+            else:
+                # Fallback: simple countdown (no activity resets)
+                self._fallback_remaining -= 1
+                if self._fallback_remaining <= 0:
+                    self.logger.info("SystemIdleMonitor: fallback timeout reached")
+                    self.timeoutReached.emit()
+                    self.stop()
+        except Exception as e:
+            # Log and continue monitoring
+            self.logger.debug(f"SystemIdleMonitor poll failed: {e}")
+

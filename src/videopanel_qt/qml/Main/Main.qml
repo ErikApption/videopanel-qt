@@ -18,6 +18,8 @@ Window {
     property string currentPlaylistName: ""
     property bool isBrowserMinimized: false
     property string pausedPlaybackState: ""
+    // Bridge the global context property to avoid name collision in child components
+    property var rootBrowserLauncher: (typeof browserLauncher !== "undefined" ? browserLauncher : null)
     
     // Mouse tracking for overlay auto-hide
     property bool barsVisible: true
@@ -268,7 +270,7 @@ Window {
     // Mouse inactivity timer to restore bars
     Timer {
         id: mouseInactivityTimer
-        interval: 3000  // 3 seconds of no movement
+        interval: 1000  // 3 seconds of no movement
         running: false
         repeat: false
         onTriggered: {
@@ -331,36 +333,8 @@ Window {
 
     // Removed: Blur and effect capture sources
 
-    // Mouse area for fullscreen mode - click anywhere to open browser
-    MouseArea {
-        anchors.fill: parent
-        enabled: mainWindow.isFullScreen
-        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-        onClicked: function(mouse) {
-            if (mainWindow.isFullScreen && typeof onClickUrl !== "undefined" && onClickUrl !== "" && typeof browserLauncher !== "undefined") {
-                console.log("Mouse clicked in fullscreen mode, opening browser to:", onClickUrl)
-                // Track the playback state before pausing
-                if (mediaPlayer.playbackState === MediaPlayer.PlayingState) {
-                    console.log("Pausing video playback")
-                    mainWindow.pausedPlaybackState = "playing"
-                    mediaPlayer.pause()
-                } else {
-                    mainWindow.pausedPlaybackState = "paused"
-                }
-                // Mark that we're minimizing for browser
-                mainWindow.isBrowserMinimized = true
-                // Minimize the window
-                console.log("Minimizing window and starting inactivity timer")
-                mainWindow.visibility = Window.Minimized
-                // Launch browser
-                browserLauncher.openChromiumFullscreen(onClickUrl)
-                // Inactivity is tracked via system DBus in Python
-            }
-        }
-        // Make sure this doesn't block other mouse interactions when not in fullscreen
-        propagateComposedEvents: !mainWindow.isFullScreen
-    }
-
+    // Global click handler disabled - use center buttons instead when bars are hidden
+    
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 0
@@ -512,61 +486,14 @@ Window {
                 }
             }
             
-            // Center button to open browser (visible when bars are hidden)
-            Rectangle {
-                id: centerButton
-                z: 2
+            // Center buttons (Open Browser and Close Application)
+            CenterButtons {
                 anchors.centerIn: parent
-                width: 200
-                height: 80
-                radius: 10
-                color: Theme.topBarBackground
-                border.color: Theme.border
-                border.width: 2
-                opacity: (!mainWindow.barsVisible && mainWindow.isFullScreen && typeof onClickUrl !== "undefined" && onClickUrl !== "") ? 1.0 : 0.0
-                visible: opacity > 0
-                
-                Behavior on opacity {
-                    NumberAnimation { duration: 300; easing.type: Easing.InOutQuad }
-                }
-                
-                Text {
-                    anchors.centerIn: parent
-                    text: "Open Browser"
-                    font.pixelSize: 20
-                    font.family: mainWindow.montserratFont.name
-                    color: Theme.textPrimary
-                }
-                
-                MouseArea {
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    
-                    onEntered: {
-                        parent.color = Qt.lighter(Theme.topBarBackground, 1.2)
-                    }
-                    
-                    onExited: {
-                        parent.color = Theme.topBarBackground
-                    }
-                    
-                    onClicked: {
-                        if (typeof onClickUrl !== "undefined" && onClickUrl !== "" && typeof browserLauncher !== "undefined") {
-                            console.log("Center button clicked, opening browser to:", onClickUrl)
-                            // Track playback state
-                            if (mediaPlayer.playbackState === MediaPlayer.PlayingState) {
-                                mainWindow.pausedPlaybackState = "playing"
-                                mediaPlayer.pause()
-                            } else {
-                                mainWindow.pausedPlaybackState = "paused"
-                            }
-                            mainWindow.isBrowserMinimized = true
-                            mainWindow.visibility = Window.Minimized
-                            browserLauncher.openChromiumFullscreen(onClickUrl)
-                        }
-                    }
-                }
+                // Pass required references to component
+                mainWindow: mainWindow
+                mediaPlayer: mediaPlayer
+                // Use bridged property to avoid binding loop
+                browserLauncher: rootBrowserLauncher
             }
         }        
 

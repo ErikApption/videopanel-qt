@@ -50,19 +50,37 @@ class URLRotationItem(BaseModel):
         return v
 
 
-class OnClickConfig(BaseModel):
-    """Configuration for OnClick action."""
+class MenuItem(BaseModel):
+    """Configuration for a menu item."""
     model_config = ConfigDict(populate_by_name=True)
     
-    url: str = Field(..., alias='URL')
-    inactivity_seconds: int = Field(60, alias='InactivitySeconds', gt=0)
+    name: str = Field(..., alias='Name')
+    url: Optional[str] = Field(None, alias='URL')
+    icon: Optional[str] = Field(None, alias='Icon')
 
     @field_validator('url')
     @classmethod
-    def validate_url(cls, v: str) -> str:
-        """Validate URL."""
-        if not v.startswith(('http://', 'https://')):
+    def validate_url(cls, v: Optional[str]) -> Optional[str]:
+        """Validate URL if provided."""
+        if v is not None and not v.startswith(('http://', 'https://')):
             raise ValueError('URL must be a valid HTTP/HTTPS URL')
+        return v
+
+
+class MenuConfig(BaseModel):
+    """Configuration for menu buttons."""
+    model_config = ConfigDict(populate_by_name=True)
+    
+    items: List[MenuItem] = Field(..., alias='Items')
+    inactivity_seconds: int = Field(60, alias='InactivitySeconds', gt=0)
+    zoom_factor: Optional[float] = Field(None, alias='ZoomFactor', description='Optional browser UI scale factor (>0)')
+
+    @field_validator('items')
+    @classmethod
+    def validate_items(cls, v: List[MenuItem]) -> List[MenuItem]:
+        """Validate that items list is not empty."""
+        if len(v) == 0:
+            raise ValueError('Menu items list cannot be empty')
         return v
 
 
@@ -132,7 +150,7 @@ class LayoutConfig(BaseModel):
     rotation_timer_seconds: Optional[int] = Field(10, alias='RotationTimerSeconds', gt=0)
     url_rotation: List[URLRotationItem] = Field(..., alias='URLRotation')
     layouts: List[Layout] = Field(..., alias='Layouts')
-    on_click: Optional[OnClickConfig] = Field(None, alias='OnClick')
+    menu: Optional[MenuConfig] = Field(None, alias='Menu')
 
     @field_validator('layouts')
     @classmethod

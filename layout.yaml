@@ -4,8 +4,15 @@ URLRotation:
     DurationSeconds: 10
   - DurationSeconds: 20
 
-OnClick:
-  URL: "http://homeassistant.local:8123/dashboard-kitchen/0"
+Menu:
+  ZoomFactor: 1.2
+  Items:
+    - Name: "Home Assistant"
+      Icon: "🏠"
+      URL: "http://homeassistant.local:8123/dashboard-kitchen/0"
+    - Name: "Recipes"
+      Icon: "🍲"
+      URL: "http://homeserver.local:9925/g/home"      
   InactivitySeconds: 30
 
 Layouts:

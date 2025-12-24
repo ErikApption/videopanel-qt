@@ -68,53 +68,90 @@ class BrowserLauncher(QObject):
         self._monitor_timer = QTimer()
         self._monitor_timer.setInterval(500)  # Check every 500ms
         self._monitor_timer.timeout.connect(self._check_chromium_alive)
+        self.zoom_factor: float | None = None
+
+    @Slot(float)
+    def setZoomFactor(self, factor: float):
+        """Set an optional UI/device scale factor for the browser."""
+        try:
+            if factor and factor > 0:
+                self.zoom_factor = float(factor)
+                self.logger.info(f"Browser zoom factor set to {self.zoom_factor}")
+            else:
+                self.zoom_factor = None
+                self.logger.info("Browser zoom factor cleared (disabled)")
+        except Exception as e:
+            self.logger.warning(f"Invalid zoom factor '{factor}': {e}")
     
     @Slot(str)
     def openChromiumFullscreen(self, url: str):
-        """Open Chromium browser in fullscreen kiosk mode with the specified URL."""
+        """Open a browser to the specified URL without kiosk/fullscreen.
+
+        If a zoom factor is set, applies platform-appropriate flags for Chromium-based
+        browsers using '--force-device-scale-factor=<factor>'. Firefox will ignore zoom.
+        """
         if not url:
             self.logger.warning("No URL provided for browser launch")
             return
+        print(f"[Python] BrowserLauncher: requested to open URL: {url}")
         
         # Close any existing Chromium process first
         self.closeChromium()
         
-        try:
-            # Launch Chromium in kiosk mode (fullscreen)
-            # --kiosk puts it in fullscreen without UI
-            # --start-fullscreen is an alternative that allows F11 to exit
-            self.logger.info(f"Launching Chromium in fullscreen to: {url}")
-            self.chromium_process = subprocess.Popen([
-                'chromium-browser',
-#                '--kiosk',
-                '--force-device-scale-factor=1.5',
-                '--start-fullscreen',
-                url
-            ], 
-            stdout=subprocess.DEVNULL, 
-            stderr=subprocess.DEVNULL,
-            start_new_session=True)
-            # Start monitoring for process exit
-            self._monitor_timer.start()
-        except FileNotFoundError:
-            # Try alternative chromium command names
+        def chromium_args(base: list[str]) -> list[str]:
+            args = base.copy()
+            # Add UI scale factor for Chromium-based browsers if configured
+            if self.zoom_factor and self.zoom_factor > 0:
+                args.append(f"--force-device-scale-factor={self.zoom_factor}")
+            # Prefer opening a new window to avoid reusing existing session
+            args.append("--new-window")
+            return args
+
+        def try_launch(cmd: list[str]) -> bool:
             try:
-                self.logger.info("chromium-browser not found, trying chromium")
-                self.chromium_process = subprocess.Popen([
-                    'chromium',
-                    '--kiosk',
-                    '--start-fullscreen',
-                    url
-                ],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                start_new_session=True)
-                # Start monitoring for process exit
+                self.chromium_process = subprocess.Popen(
+                    cmd,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True
+                )
                 self._monitor_timer.start()
+                return True
             except FileNotFoundError:
-                self.logger.error("Chromium not found on system. Install chromium-browser or chromium")
-        except Exception as e:
-            self.logger.error(f"Failed to launch Chromium: {e}")
+                return False
+            except Exception as e:
+                self.logger.error(f"Failed to launch '{cmd[0]}': {e}")
+                return False
+
+        candidates: list[list[str]] = [
+            chromium_args(['chromium-browser', url]),
+            chromium_args(['chromium', url]),
+            chromium_args(['google-chrome-stable', url]),
+            chromium_args(['google-chrome', url]),
+            chromium_args(['brave-browser', url]),
+            # Firefox: no kiosk and no device scale flag; open a new window
+            ['firefox', '--new-window', url],
+        ]
+
+        self.logger.info(f"Attempting to launch browser to: {url}")
+        print(f"[Python] BrowserLauncher: attempting candidates for URL: {url}")
+        launched = False
+        for cmd in candidates:
+            if try_launch(cmd):
+                self.logger.info(f"Launched browser: {' '.join(cmd[:1])}")
+                print(f"[Python] BrowserLauncher: launched {' '.join(cmd[:1])}")
+                launched = True
+                break
+
+        if not launched:
+            # Fallback to xdg-open (not fullscreen but opens the URL)
+            self.logger.info("No kiosk-capable browser found; falling back to xdg-open")
+            try:
+                subprocess.Popen(['xdg-open', url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                print("[Python] BrowserLauncher: xdg-open fallback invoked")
+            except Exception as e:
+                self.logger.error(f"Failed to open URL via xdg-open: {e}")
+                print(f"[Python] BrowserLauncher: xdg-open failed: {e}")
     
     def _check_chromium_alive(self):
         """Check if Chromium process is still running."""
@@ -980,14 +1017,39 @@ def main():
     browser_launcher = BrowserLauncher()
     engine.rootContext().setContextProperty("browserLauncher", browser_launcher)
     
-    # Make OnClick URL and inactivity timeout available to QML
-    on_click_url = ""
+    # Make Menu items available to QML (new), or fall back to OnClick (deprecated)
+    menu_items = []
     inactivity_seconds = 60  # Default
-    if layout_config and layout_config.on_click:
-        on_click_url = layout_config.on_click.url
+    zoom_factor_cfg: float | None = None
+    
+    if layout_config and layout_config.menu:
+        # Use Menu config (preferred)
+        inactivity_seconds = layout_config.menu.inactivity_seconds
+        zoom_factor_cfg = layout_config.menu.zoom_factor
+        for item in layout_config.menu.items:
+            menu_items.append({
+                "name": item.name,
+                "url": item.url or "",
+                "icon": item.icon or ""
+            })
+    elif layout_config and layout_config.on_click:
+        # Fall back to OnClick config (deprecated)
         inactivity_seconds = layout_config.on_click.inactivity_seconds
-    engine.rootContext().setContextProperty("onClickUrl", on_click_url)
+        zoom_factor_cfg = layout_config.on_click.zoom_factor
+        menu_items.append({
+            "name": "Home Assistant",
+            "url": layout_config.on_click.url,
+            "icon": ""
+        })
+    
+    engine.rootContext().setContextProperty("menuItems", menu_items)
     engine.rootContext().setContextProperty("inactivitySeconds", inactivity_seconds)
+    # Apply zoom factor to browser launcher if configured
+    if zoom_factor_cfg is not None:
+        try:
+            browser_launcher.setZoomFactor(float(zoom_factor_cfg))
+        except Exception:
+            pass
     
     # Get the QML directory inside the package
     qml_dir = os.path.join(os.path.dirname(__file__), "qml")

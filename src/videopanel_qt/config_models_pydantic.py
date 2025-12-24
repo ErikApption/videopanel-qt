@@ -74,6 +74,7 @@ class MenuConfig(BaseModel):
     items: List[MenuItem] = Field(..., alias='Items')
     inactivity_seconds: int = Field(60, alias='InactivitySeconds', gt=0)
     zoom_factor: Optional[float] = Field(None, alias='ZoomFactor', description='Optional browser UI scale factor (>0)')
+    full_screen: Optional[bool] = Field(True, alias='FullScreen', description='Open browser in fullscreen (non-kiosk) when supported')
 
     @field_validator('items')
     @classmethod

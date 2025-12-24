@@ -69,6 +69,7 @@ class BrowserLauncher(QObject):
         self._monitor_timer.setInterval(500)  # Check every 500ms
         self._monitor_timer.timeout.connect(self._check_chromium_alive)
         self.zoom_factor: float | None = None
+        self.full_screen: bool = False
 
     @Slot(float)
     def setZoomFactor(self, factor: float):
@@ -82,6 +83,15 @@ class BrowserLauncher(QObject):
                 self.logger.info("Browser zoom factor cleared (disabled)")
         except Exception as e:
             self.logger.warning(f"Invalid zoom factor '{factor}': {e}")
+
+    @Slot(bool)
+    def setFullScreen(self, enabled: bool):
+        """Enable or disable fullscreen flag for Chromium-based browsers."""
+        try:
+            self.full_screen = bool(enabled)
+            self.logger.info(f"Browser fullscreen flag set to {self.full_screen}")
+        except Exception as e:
+            self.logger.warning(f"Invalid fullscreen flag '{enabled}': {e}")
     
     @Slot(str)
     def openChromiumFullscreen(self, url: str):
@@ -103,6 +113,9 @@ class BrowserLauncher(QObject):
             # Add UI scale factor for Chromium-based browsers if configured
             if self.zoom_factor and self.zoom_factor > 0:
                 args.append(f"--force-device-scale-factor={self.zoom_factor}")
+            # Add fullscreen if requested
+            if self.full_screen:
+                args.append("--start-fullscreen")
             # Prefer opening a new window to avoid reusing existing session
             args.append("--new-window")
             return args
@@ -1026,16 +1039,18 @@ def main():
         # Use Menu config (preferred)
         inactivity_seconds = layout_config.menu.inactivity_seconds
         zoom_factor_cfg = layout_config.menu.zoom_factor
+        full_screen_cfg = getattr(layout_config.menu, 'full_screen', False)
         for item in layout_config.menu.items:
             menu_items.append({
                 "name": item.name,
                 "url": item.url or "",
                 "icon": item.icon or ""
             })
-    elif layout_config and layout_config.on_click:
+    elif layout_config and hasattr(layout_config, 'on_click') and layout_config.on_click:
         # Fall back to OnClick config (deprecated)
         inactivity_seconds = layout_config.on_click.inactivity_seconds
         zoom_factor_cfg = layout_config.on_click.zoom_factor
+        full_screen_cfg = getattr(layout_config.on_click, 'full_screen', False)
         menu_items.append({
             "name": "Home Assistant",
             "url": layout_config.on_click.url,
@@ -1044,12 +1059,16 @@ def main():
     
     engine.rootContext().setContextProperty("menuItems", menu_items)
     engine.rootContext().setContextProperty("inactivitySeconds", inactivity_seconds)
-    # Apply zoom factor to browser launcher if configured
+    # Apply zoom/fullscreen to browser launcher if configured
     if zoom_factor_cfg is not None:
         try:
             browser_launcher.setZoomFactor(float(zoom_factor_cfg))
         except Exception:
             pass
+    try:
+        browser_launcher.setFullScreen(bool(full_screen_cfg if 'full_screen_cfg' in locals() else False))
+    except Exception:
+        pass
     
     # Get the QML directory inside the package
     qml_dir = os.path.join(os.path.dirname(__file__), "qml")
@@ -1120,16 +1139,26 @@ def main():
     idle_monitor = SystemIdleMonitor(inactivity_seconds)
 
     def restore_from_inactivity():
-        # Close Chromium
+        # Close any browser process if still running
         try:
             browser_launcher.closeChromium()
         except Exception:
             pass
-        # Restore window to fullscreen
+        # Restore and activate the app window
         try:
+            # De-minimize first, then force fullscreen
+            root_object.show()
+            if hasattr(root_object, 'raise'):
+                # Bring to front on X11/Wayland if supported
+                try:
+                    getattr(root_object, 'raise')()
+                except Exception:
+                    pass
             root_object.showFullScreen()
             root_object.requestActivate()
             root_object.setProperty("isBrowserMinimized", False)
+            # Re-prevent screen saver in fullscreen
+            screen_saver_manager.prevent_screen_saver(True)
         except Exception:
             pass
         # Resume playback if QML recorded that it was playing

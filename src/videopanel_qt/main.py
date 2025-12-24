@@ -996,34 +996,60 @@ def main():
     # System idle monitor for browser minimize flow (DBus-based)
     idle_monitor = SystemIdleMonitor(inactivity_seconds)
 
+    def is_gnome_session():
+        """Check if running under GNOME desktop."""
+        return os.environ.get("XDG_CURRENT_DESKTOP", "").lower().startswith("gnome")
+
     def restore_from_inactivity():
         # Close any browser process if still running
         try:
             browser_launcher.closeChromium()
         except Exception:
             pass
-        # Restore and activate the app window
-        try:
-            # De-minimize first, then force fullscreen
-            root_object.show()
-            if hasattr(root_object, 'raise'):
-                # Bring to front on X11/Wayland if supported
-                try:
-                    getattr(root_object, 'raise')()
-                except Exception:
-                    pass
-            root_object.showFullScreen()
-            root_object.requestActivate()
-            root_object.setProperty("isBrowserMinimized", False)
-            # Re-prevent screen saver in fullscreen
-            screen_saver_manager.prevent_screen_saver(True)
-        except Exception:
-            pass
+        
+        # Restore and activate the app window with proper GNOME/Linux handling
+        def do_restore():
+            try:
+                # First ensure the window is shown and visible
+                root_object.show()
+                
+                # Set property to clear minimized state
+                root_object.setProperty("isBrowserMinimized", False)
+                
+                # Try to bring to front on X11/Wayland if supported
+                if hasattr(root_object, 'raise'):
+                    try:
+                        getattr(root_object, 'raise')()
+                    except Exception:
+                        pass
+                
+                # Request focus before fullscreen to ensure proper window manager interaction
+                root_object.requestActivate()
+                
+                # Small delay for the initial activation to register
+                QTimer.singleShot(50, lambda: root_object.showFullScreen())
+                
+                # Request focus again after fullscreen transition (critical for GNOME/Wayland)
+                QTimer.singleShot(150, lambda: root_object.requestActivate())
+                
+                # Re-prevent screen saver in fullscreen
+                QTimer.singleShot(200, lambda: screen_saver_manager.prevent_screen_saver(True))
+                
+                print("[Python] Window restore sequence initiated for GNOME/Linux")
+            except Exception as e:
+                print(f"[Python] Error during window restoration: {e}")
+        
+        # Use QTimer to ensure window manager has processed the browser close event
+        # GNOME/Wayland requires ~200-300ms for proper event processing
+        # Use 300ms to account for window manager latency and event processing
+        QTimer.singleShot(300, do_restore)
+        
         # Resume playback if QML recorded that it was playing
         try:
             paused_state = root_object.property("pausedPlaybackState")
             if paused_state == "playing" and media_player:
-                media_player.play()
+                # Schedule playback resume well after window is fully restored
+                QTimer.singleShot(600, media_player.play)
         except Exception:
             pass
 

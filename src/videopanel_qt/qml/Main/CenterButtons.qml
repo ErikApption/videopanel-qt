@@ -94,10 +94,19 @@ Row {
                         } else {
                             centerButtonsContainer.mainWindow.pausedPlaybackState = "paused"
                         }
-                        // Launch browser first, then minimize window to avoid focus quirks
-                        centerButtonsContainer.browserLauncher.openChromiumFullscreen(item.url)
+                        
+                        // For GNOME/Wayland compatibility, minimize window first, then launch browser
+                        // This prevents focus fighting between the Qt window and the browser
                         centerButtonsContainer.mainWindow.isBrowserMinimized = true
                         centerButtonsContainer.mainWindow.visibility = Window.Minimized
+                        
+                        // Small delay to ensure minimize takes effect before launching browser
+                        var launchTimer = Qt.createQmlObject("import QtQuick; Timer { interval: 100; running: true; repeat: false }", centerButtonsContainer)
+                        launchTimer.onTriggered.connect(function() {
+                            console.log("Launching browser after window minimize")
+                            centerButtonsContainer.browserLauncher.openChromiumFullscreen(item.url)
+                            launchTimer.destroy()
+                        })
                     }
                 }
             }

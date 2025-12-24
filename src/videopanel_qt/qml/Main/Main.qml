@@ -252,16 +252,24 @@ Window {
             if (typeof browserLauncher !== "undefined") {
                 browserLauncher.closeChromium()
             }
-            // Restore window and resume playback
-            mainWindow.visibility = Window.Maximized
-            mainWindow.requestActivate()
-            mainWindow.isBrowserMinimized = false
-            
-            // Resume video playback if it was playing before
-            if (mainWindow.pausedPlaybackState === "playing") {
-                console.log("Resuming video playback")
-                mediaPlayer.play()
-            }
+            // Restore window and resume playback with proper timing for GNOME
+            // Use a timer to ensure the browser process has exited before attempting window ops
+            var restoreTimer = Qt.createQmlObject("import QtQuick; Timer { interval: 300; running: true; repeat: false }", mainWindow)
+            restoreTimer.onTriggered.connect(function() {
+                console.log("Performing window restoration")
+                mainWindow.visibility = Window.Maximized
+                // Request focus after visibility change
+                mainWindow.requestActivate()
+                mainWindow.isBrowserMinimized = false
+                
+                // Resume video playback if it was playing before
+                if (mainWindow.pausedPlaybackState === "playing") {
+                    console.log("Resuming video playback")
+                    mediaPlayer.play()
+                }
+                
+                restoreTimer.destroy()
+            })
         }
     }
 

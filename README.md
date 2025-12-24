@@ -88,6 +88,32 @@ poetry run python src/videopanel_qt/main.py
    python src/videopanel_qt/main.py
    ```
 
+## Packaging (pyside6-deploy)
+
+1. Install dependencies if you have not already:
+
+   ```bash
+   poetry install
+   ```
+
+2. Generate the app icon (PNG + ICO):
+
+   ```bash
+   poetry run python scripts/generate_icon.py
+   ```
+
+   This creates [assets/videopanel_icon.png](assets/videopanel_icon.png) (used on Linux) and [assets/videopanel_icon.ico](assets/videopanel_icon.ico) (for Windows). The deploy spec already references the PNG.
+
+3. Build a distributable binary with the project spec file:
+
+   ```bash
+   poetry run package
+   ```
+
+   The output lives under [src/videopanel_qt/deployment](src/videopanel_qt/deployment). Pass `--keep-deployment-files` if you want to inspect the generated Nuitka build folders instead of letting the tool clean them.
+
+3. Update [pysidedeploy.spec](pysidedeploy.spec) if you add new data files or QML modules. Running the command above will refresh the spec with discovered Qt modules and plugins.
+
 ## Features
 
 ### Home Assistant Integration

@@ -14,6 +14,7 @@ pythonpath = ["src"]
 [tool.poetry.scripts]
 start = "videopanel_qt.main:main"
 webview-test = "videopanel_qt.webview_test:main"
+package = "videopanel_qt.deploy_runner:main"
 
 [tool.poetry.dependencies]
 python = ">=3.12,<3.14"

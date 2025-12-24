@@ -1,2 +1,11 @@
 src/videopanel_qt/__pycache__
 tests/__pycache__
+src/videopanel_qt/deployment/
+deployment/*.bin
+deployment/*.exe
+deployment/*.dmg
+deployment/*.app
+deployment/*.deb
+deployment/*.rpm
+deployment/*.zip
+deployment/*.tar.gz

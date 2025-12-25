@@ -1111,7 +1111,8 @@ def main():
         if entity_manager:
             entity_manager.cleanup()
             print("[Python] Entity manager cleanup complete.")
-        del engine
+        # Note: Do NOT explicitly delete engine - this causes segfaults
+        # Let Python's garbage collector handle it after sys.exit()
     print("[Python] Cleanup complete, exiting.")
     sys.exit(exit_code)
 

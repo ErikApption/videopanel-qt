@@ -1094,28 +1094,74 @@ def main():
     signal.signal(signal.SIGTERM, signal_handler)  # Termination signal
     
     # Run the application
+    exit_code = 0
     try:
         exit_code = app.exec()
-    finally:
-        # Cleanup
-        print("[Python] Application shutting down, performing cleanup...")
-        # Clean up screen saver inhibitions
+    except Exception as e:
+        print(f"[Python] Application error: {e}")
+        exit_code = 1
+    
+    # Cleanup AFTER event loop exits (not in finally, to avoid issues with sys.exit)
+    print("[Python] Application shutting down, performing cleanup...")
+    
+    # Stop idle monitor first (it may have pending callbacks)
+    try:
+        idle_monitor.stop()
+    except Exception:
+        pass
+    
+    # Stop timers in media handler before touching media player
+    try:
+        if media_handler.load_timeout_timer:
+            media_handler.load_timeout_timer.stop()
+        if media_handler.progress_watchdog_timer:
+            media_handler.progress_watchdog_timer.stop()
+        if media_handler._switch_guard_timer:
+            media_handler._switch_guard_timer.stop()
+    except Exception:
+        pass
+    
+    # Clean up screen saver inhibitions
+    try:
         screen_saver_manager.cleanup()
-        if media_player:
+    except Exception:
+        pass
+    
+    # Stop media player if it exists and is valid
+    try:
+        if media_player is not None:
             media_player.stop()
-        print("[Python] Media player stopped.")
+            print("[Python] Media player stopped.")
+    except RuntimeError:
+        # Object may already be deleted
+        pass
+    except Exception as e:
+        print(f"[Python] Error stopping media player: {e}")
+    
+    # Clean up playlist manager
+    try:
         if playlist_manager:
-            # Clean up playlist manager
             playlist_manager.cleanup()
             print("[Python] Playlist manager cleanup complete.")
+    except Exception as e:
+        print(f"[Python] Error cleaning up playlist manager: {e}")
+    
+    # Clean up entity manager
+    try:
         if entity_manager:
             entity_manager.cleanup()
             print("[Python] Entity manager cleanup complete.")
-        # Note: Do NOT explicitly delete engine - this causes segfaults
-        # Let Python's garbage collector handle it after sys.exit()
+    except Exception as e:
+        print(f"[Python] Error cleaning up entity manager: {e}")
+    
+    # Note: Do NOT explicitly delete engine - this causes segfaults
+    # Let Python's garbage collector handle it after we return
+    
     print("[Python] Cleanup complete, exiting.")
-    sys.exit(exit_code)
+    
+    # Use os._exit() to avoid Python's atexit handlers which can cause
+    # segfaults when Qt objects are destroyed in the wrong order
+    os._exit(exit_code)
 
 if __name__ == "__main__":
     main()
-

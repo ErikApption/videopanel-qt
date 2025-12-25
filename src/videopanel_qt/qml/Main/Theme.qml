@@ -41,8 +41,21 @@ QtObject {
         }
     }
 
+    // Font Awesome icon font loader
+    property FontLoader fontAwesome: FontLoader {
+        source: Qt.resolvedUrl("../../../../fonts/Font-Awesome-6-Free-Solid-900.otf")
+        onStatusChanged: {
+            if (status === FontLoader.Ready) {
+                console.log("Font Awesome loaded successfully. Font name:", name)
+            } else if (status === FontLoader.Error) {
+                console.warn("Failed to load Font Awesome from:", source)
+            }
+        }
+    }
+
     // Fonts (shared across all themes)
     property string family: montserratFont.status === FontLoader.Ready ? montserratFont.name : "Montserrat"
+    property string iconFamily: fontAwesome.status === FontLoader.Ready ? fontAwesome.name : "Font Awesome 6 Free"
     property int fontWeight: Font.Normal // 400 weight
     // Variable font axes for weight control
     property var fontVariableAxes: {"wght": 400}

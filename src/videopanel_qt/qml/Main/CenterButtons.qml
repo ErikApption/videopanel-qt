@@ -48,6 +48,7 @@ Row {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: (item && item.icon) ? item.icon : ""
                     font.pixelSize: 40
+                    font.family: Theme.iconFamily
                     visible: item && item.icon && item.icon !== ""
                     color: Qt.darker(Theme.textPrimary, 1.2)
                 }

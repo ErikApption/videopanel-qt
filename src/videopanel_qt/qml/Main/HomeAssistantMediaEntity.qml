@@ -55,10 +55,8 @@ Rectangle {
     onEntityValueChanged: parseMediaValue()
     onEntityPictureChanged: {
         if (_useImageColors && entityPicture !== "") {
-            console.log("Extracting colors from new entity picture:", entityPicture)
             Theme.extractColorsFromImage(entityPicture)
         } else {
-            console.log("Resetting to default colors as no image or extraction disabled")
             Theme.resetToDefaultColors()
         }
     }
@@ -77,9 +75,11 @@ Rectangle {
         if (channelText.visible) height += channelText.implicitHeight + spacing;
         if (artistText.visible) height += artistText.implicitHeight + spacing;
         if (songText.visible) height += songText.implicitHeight;            
-        var imageSize = 64;
-        if (entityImage.visible) imageSize = entityImage.implicitHeight;
-        return Math.max(height, imageSize + padding * 2);
+        var imageSize = 80;  // Fixed image size to avoid circular dependency
+        if (entityImage.visible) {
+            return Math.max(height, imageSize + padding * 2);
+        }
+        return height;
     }
     
     // Parse media value in format: <channel>: <artist> - <song>
@@ -128,8 +128,9 @@ Rectangle {
             fillMode: Image.PreserveAspectFit
             asynchronous: true
             
-            Layout.preferredWidth: visible ? entityContainer.height * 0.8 : 0
-            Layout.preferredHeight: visible ? entityContainer.height * 0.8 : 0
+            // Use a fixed size instead of depending on container height (circular dependency)
+            Layout.preferredWidth: visible ? 80 : 0
+            Layout.preferredHeight: visible ? 80 : 0
             Layout.alignment: Qt.AlignVCenter
             
             // Clip to rounded corners

@@ -164,8 +164,11 @@ class EntityManager(QObject):
                         # Remove leading slash from entity_picture to avoid double slashes
                         pic_path = entity_picture.lstrip('/')
                         entity.entityPicture = f"{base}/{pic_path}"
+                    self.logger.debug(f"Set entityPicture for {eid}: {entity.entityPicture}")
                 else:
                     entity.entityPicture = ""
+                    if eid.startswith("media_player."):
+                        self.logger.debug(f"No entity_picture for {eid}")
 
                 # Compose display value (supports attribute path like sun.sun.attribute.next_setting)
                 display_value: str
@@ -371,8 +374,11 @@ class EntityManager(QObject):
                         # Remove leading slash from entity_picture to avoid double slashes
                         pic_path = entity_picture.lstrip('/')
                         entity.entityPicture = f"{base}/{pic_path}"
+                    self.logger.debug(f"Set entityPicture for {eid} (partial): {entity.entityPicture}")
                 else:
                     entity.entityPicture = ""
+                    if eid.startswith("media_player."):
+                        self.logger.debug(f"No entity_picture for {eid} (partial)")
 
                 # Compose display value (supports attribute path like sun.sun.attribute.next_setting)
                 display_value: str
@@ -673,12 +679,23 @@ class EntityManager(QObject):
         self.logger.debug(f"_slot_from_entity: id={entity_id} title='{entity_title}' value='{entity_value}'")
         
         # Determine slot type based on entity attributes
-        # Priority: 1. Media content type (music), 2. Has picture, 3. Default
+        # Priority: 1. Media content type (music), 2. Base ID is media_player, 3. Has picture, 4. Default
         slot_type = 'homeassistant'
         
         # Check if entity has media_content_type attribute set to 'music'
         entity_attributes = getattr(cur, '_attributes', {})
         media_content_type = entity_attributes.get('media_content_type', '')
+        
+        # Extract base entity ID to check domain
+        base_entity_id = entity_id.split('.attribute.')[0] if '.attribute.' in entity_id else entity_id
+        
+        if media_content_type == 'music':
+            slot_type = 'homeassistantmedia'
+        elif base_entity_id.startswith('media_player.'):
+            # Default media_player entities to media display type
+            slot_type = 'homeassistantmedia'
+        elif entity_picture:
+            slot_type = 'homeassistantimage'
         
         if media_content_type == 'music':
             slot_type = 'homeassistantmedia'
@@ -691,7 +708,8 @@ class EntityManager(QObject):
                 'entityId': entity_id,
                 'entityTitle': entity_title,
                 'entityValue': entity_value,
-                'entityIcon': entity_icon
+                'entityIcon': entity_icon,
+                'entityPicture': entity_picture
             }
         }
 

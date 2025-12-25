@@ -1,0 +1,17 @@
+{
+  "uuid": "videopanel-activator@videopanel-qt",
+  "name": "VideoPanel Window Activator",
+  "description": "Allows VideoPanel application to activate its window on Wayland when browser closes",
+  "version": 1,
+  "shell-version": [
+    "40",
+    "41",
+    "42",
+    "43",
+    "44",
+    "45",
+    "46",
+    "47"
+  ],
+  "url": "https://github.com/yourusername/videopanel-qt"
+}

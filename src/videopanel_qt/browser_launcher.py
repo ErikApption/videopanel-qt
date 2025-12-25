@@ -128,7 +128,50 @@ class BrowserLauncher(QObject):
                 self.logger.info(f"Chromium process exited with code {poll_result}")
                 self.chromium_process = None
                 self._monitor_timer.stop()
+                
+                # Try to activate window using GNOME Shell extension if available
+                self._try_gnome_extension_activation()
+                
                 self.chromiumClosed.emit()
+    
+    def _try_gnome_extension_activation(self):
+        """Try to activate window using GNOME Shell extension on Wayland."""
+        try:
+            session_type = os.environ.get('XDG_SESSION_TYPE', '').lower()
+            desktop = os.environ.get('XDG_CURRENT_DESKTOP', '').lower()
+            
+            # Only try on GNOME Wayland
+            if session_type != 'wayland' or 'gnome' not in desktop:
+                return
+            
+            self.logger.info("[GNOME Extension] Attempting window activation via extension...")
+            
+            # Call the GNOME Shell extension DBus method
+            result = subprocess.run(
+                [
+                    'gdbus', 'call', '--session',
+                    '--dest', 'org.gnome.Shell.Extensions.VideoPanelActivator',
+                    '--object-path', '/org/gnome/Shell/Extensions/VideoPanelActivator',
+                    '--method', 'org.gnome.Shell.Extensions.VideoPanelActivator.ActivateWindow',
+                    'Video Panel'
+                ],
+                capture_output=True,
+                text=True,
+                timeout=2
+            )
+            
+            if result.returncode == 0 and '(true,)' in result.stdout:
+                self.logger.info("[GNOME Extension] Window activated successfully via extension")
+            else:
+                self.logger.info("[GNOME Extension] Extension not available or window not found")
+                self.logger.debug(f"[GNOME Extension] stdout: {result.stdout}, stderr: {result.stderr}")
+                
+        except FileNotFoundError:
+            self.logger.debug("[GNOME Extension] gdbus command not available")
+        except subprocess.TimeoutExpired:
+            self.logger.warning("[GNOME Extension] DBus call timed out")
+        except Exception as e:
+            self.logger.debug(f"[GNOME Extension] Activation failed: {e}")
 
     @Slot()
     def closeChromium(self):

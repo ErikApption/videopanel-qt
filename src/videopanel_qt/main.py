@@ -1016,10 +1016,28 @@ def main():
                 # Set property to clear minimized state
                 root_object.setProperty("isBrowserMinimized", False)
                 
+                # Temporarily set WindowStaysOnTopHint to force window to foreground
+                try:
+                    from PySide6.QtCore import Qt
+                    original_flags = root_object.flags()
+                    root_object.setFlags(original_flags | Qt.WindowStaysOnTopHint)
+                    print("[Python] Set WindowStaysOnTopHint to force activation")
+                    
+                    # Remove the flag after window is activated
+                    def remove_top_hint():
+                        try:
+                            root_object.setFlags(original_flags)
+                            print("[Python] Removed WindowStaysOnTopHint")
+                        except Exception:
+                            pass
+                    QTimer.singleShot(2000, remove_top_hint)
+                except Exception as e:
+                    print(f"[Python] Could not set window flags: {e}")
+                
                 # Try to bring to front on X11/Wayland if supported
-                if hasattr(root_object, 'raise'):
+                if hasattr(root_object, 'raise_'):
                     try:
-                        getattr(root_object, 'raise')()
+                        root_object.raise_()
                     except Exception:
                         pass
                 
@@ -1029,8 +1047,10 @@ def main():
                 # Small delay for the initial activation to register
                 QTimer.singleShot(50, lambda: root_object.showFullScreen())
                 
-                # Request focus again after fullscreen transition (critical for GNOME/Wayland)
+                # Multiple activation requests for stubborn window managers
                 QTimer.singleShot(150, lambda: root_object.requestActivate())
+                QTimer.singleShot(300, lambda: root_object.requestActivate())
+                QTimer.singleShot(500, lambda: root_object.requestActivate())
                 
                 # Re-prevent screen saver in fullscreen
                 QTimer.singleShot(200, lambda: screen_saver_manager.prevent_screen_saver(True))
@@ -1049,7 +1069,7 @@ def main():
             paused_state = root_object.property("pausedPlaybackState")
             if paused_state == "playing" and media_player:
                 # Schedule playback resume well after window is fully restored
-                QTimer.singleShot(600, media_player.play)
+                QTimer.singleShot(800, media_player.play)
         except Exception:
             pass
 

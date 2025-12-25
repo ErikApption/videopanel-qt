@@ -55,8 +55,10 @@ Rectangle {
     onEntityValueChanged: parseMediaValue()
     onEntityPictureChanged: {
         if (_useImageColors && entityPicture !== "") {
+            console.log("Extracting colors from new entity picture:", entityPicture)
             Theme.extractColorsFromImage(entityPicture)
         } else {
+            console.log("Resetting to default colors as no image or extraction disabled")
             Theme.resetToDefaultColors()
         }
     }
@@ -208,21 +210,12 @@ Rectangle {
                 font.variableAxes: artistBold ? Theme.fontVariableAxesBold : Theme.fontVariableAxes
                 
                 visible: parsedArtist !== ""
-                opacity: _colorsExtracted ? 1.0 : 0.0  // Hidden until colors extracted
                 Layout.fillWidth: true
                 Layout.preferredHeight: visible ? implicitHeight : 0
                 horizontalAlignment: Text.AlignLeft
                 
                 wrapMode: Text.WordWrap
                 elide: Text.ElideRight
-                
-                // Fade in animation
-                Behavior on opacity {
-                    NumberAnimation {
-                        duration: 400
-                        easing.type: Easing.OutQuad
-                    }
-                }
             }
             
             // Song text
@@ -236,21 +229,12 @@ Rectangle {
                 font.variableAxes: songBold ? Theme.fontVariableAxesBold : Theme.fontVariableAxes
                 
                 visible: parsedSong !== ""
-                opacity: _colorsExtracted ? 1.0 : 0.0  // Hidden until colors extracted
                 Layout.fillWidth: true
                 Layout.preferredHeight: visible ? implicitHeight : 0
                 horizontalAlignment: Text.AlignLeft
                 
                 wrapMode: Text.WordWrap
                 elide: Text.ElideRight
-                
-                // Fade in animation
-                Behavior on opacity {
-                    NumberAnimation {
-                        duration: 400
-                        easing.type: Easing.OutQuad
-                    }
-                }
             }
         }
     }

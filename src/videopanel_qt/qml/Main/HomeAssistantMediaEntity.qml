@@ -42,6 +42,9 @@ Rectangle {
     property string parsedArtist: ""
     property string parsedSong: ""
     
+    // Track when image has finished loading to enable responsive sizing
+    property bool _imageLoaded: false
+    
     // Size properties
     implicitHeight: calculateHeight()
     
@@ -76,7 +79,7 @@ Rectangle {
         if (artistText.visible) height += artistText.implicitHeight + spacing;
         if (songText.visible) height += songText.implicitHeight;            
         var imageSize = 80;  // Fixed image size to avoid circular dependency
-        if (entityImage.visible) {
+        if (entityPicture !== "") {
             return Math.max(height, imageSize + padding * 2);
         }
         return height;
@@ -127,10 +130,15 @@ Rectangle {
             source: entityPicture
             fillMode: Image.PreserveAspectFit
             asynchronous: true
+            cache: true
             
-            // Size to 0.8 of container height when visible (container height is established by calculateHeight())
-            Layout.preferredWidth: visible && entityContainer.height > 0 ? entityContainer.height * 0.8 : (visible ? 80 : 0)
-            Layout.preferredHeight: visible && entityContainer.height > 0 ? entityContainer.height * 0.8 : (visible ? 80 : 0)
+            // Initial fixed size to avoid circular dependency; will be resized when loaded
+            Layout.preferredWidth: _imageLoaded && entityContainer.height > 0 ? entityContainer.height * 0.8 : 80
+            Layout.preferredHeight: _imageLoaded && entityContainer.height > 0 ? entityContainer.height * 0.8 : 80
+            Layout.minimumWidth: 80
+            Layout.minimumHeight: 80
+            Layout.maximumWidth: _imageLoaded ? (entityContainer.height * 0.8) : 80
+            Layout.maximumHeight: _imageLoaded ? (entityContainer.height * 0.8) : 80
             Layout.alignment: Qt.AlignVCenter
             
             // Clip to rounded corners
@@ -149,10 +157,17 @@ Rectangle {
             // Handle loading events
             onStatusChanged: {
                 if (status === Image.Error) {
-                    console.warn("Failed to load entity picture:", entityPicture)
+                    console.warn("Failed to load entity picture:", source, "- Status:", status)
+                    _imageLoaded = false
+                } else if (status === Image.Ready) {
+                    console.debug("Successfully loaded entity picture:", source)
+                    _imageLoaded = true
                 }
-                // Note: Color extraction happens automatically via ImageColorSampler
-                // when entityPicture changes, no need to call it here
+            }
+            
+            // Reset loaded flag when source changes
+            onSourceChanged: {
+                _imageLoaded = false
             }
         }
        

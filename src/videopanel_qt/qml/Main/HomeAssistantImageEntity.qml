@@ -29,6 +29,9 @@ Rectangle {
     property real padding: 12
     property real imageSize: 64  // Size of the entity picture
     
+    // Track when image has finished loading to enable responsive sizing
+    property bool _imageLoaded: false
+    
     // Size properties
     //implicitWidth: 200
     implicitHeight: titleText.height + valueText.height + spacing + (padding * 2)
@@ -72,9 +75,15 @@ Rectangle {
             source: entityPicture
             fillMode: Image.PreserveAspectFit
             asynchronous: true
+            cache: true
             
-            Layout.preferredWidth: visible ? entityContainer.height * 0.8 : 0
-            Layout.preferredHeight: visible ? entityContainer.height * 0.8 : 0
+            // Initial fixed size to avoid circular dependency; will be resized when loaded
+            Layout.preferredWidth: _imageLoaded && entityContainer.height > 0 ? entityContainer.height * 0.8 : 64
+            Layout.preferredHeight: _imageLoaded && entityContainer.height > 0 ? entityContainer.height * 0.8 : 64
+            Layout.minimumWidth: 64
+            Layout.minimumHeight: 64
+            Layout.maximumWidth: _imageLoaded ? (entityContainer.height * 0.8) : 64
+            Layout.maximumHeight: _imageLoaded ? (entityContainer.height * 0.8) : 64
             Layout.alignment: Qt.AlignVCenter
             
             // Clip to rounded corners
@@ -93,8 +102,17 @@ Rectangle {
             // Handle loading errors gracefully
             onStatusChanged: {
                 if (status === Image.Error) {
-                    console.warn("Failed to load entity picture:", entityPicture)
+                    console.warn("Failed to load entity picture:", source, "- Status:", status)
+                    _imageLoaded = false
+                } else if (status === Image.Ready) {
+                    console.debug("Successfully loaded entity picture:", source)
+                    _imageLoaded = true
                 }
+            }
+            
+            // Reset loaded flag when source changes
+            onSourceChanged: {
+                _imageLoaded = false
             }
         }
        

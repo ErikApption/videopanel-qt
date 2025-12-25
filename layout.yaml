@@ -5,7 +5,7 @@ URLRotation:
   - DurationSeconds: 20
 
 Menu:
-  ZoomFactor: 1.2
+  ZoomFactor: 2.5
   Items:
     - Name: "Home Assistant"
       Icon: "🏠"

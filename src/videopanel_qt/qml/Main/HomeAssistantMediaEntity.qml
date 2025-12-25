@@ -128,9 +128,9 @@ Rectangle {
             fillMode: Image.PreserveAspectFit
             asynchronous: true
             
-            // Use a fixed size instead of depending on container height (circular dependency)
-            Layout.preferredWidth: visible ? 80 : 0
-            Layout.preferredHeight: visible ? 80 : 0
+            // Size to 0.8 of container height when visible (container height is established by calculateHeight())
+            Layout.preferredWidth: visible && entityContainer.height > 0 ? entityContainer.height * 0.8 : (visible ? 80 : 0)
+            Layout.preferredHeight: visible && entityContainer.height > 0 ? entityContainer.height * 0.8 : (visible ? 80 : 0)
             Layout.alignment: Qt.AlignVCenter
             
             // Clip to rounded corners

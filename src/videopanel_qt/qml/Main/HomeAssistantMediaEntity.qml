@@ -158,10 +158,10 @@ Rectangle {
             onStatusChanged: {
                 if (status === Image.Error) {
                     console.warn("Failed to load entity picture:", source, "- Status:", status)
-                    _imageLoaded = false
+                    entityContainer._imageLoaded = false
                 } else if (status === Image.Ready) {
                     console.debug("Successfully loaded entity picture:", source)
-                    _imageLoaded = true
+                    entityContainer._imageLoaded = true
                     if (_useImageColors && source !== "") {
                         Theme.extractColorsFromImage(source)
                     }
@@ -170,7 +170,7 @@ Rectangle {
             
             // Reset loaded flag when source changes
             onSourceChanged: {
-                _imageLoaded = false
+                entityContainer._imageLoaded = false
             }
         }
        

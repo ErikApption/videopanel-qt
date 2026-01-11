@@ -71,22 +71,8 @@ sudo apt install python3-dev python3-dbus libdbus-1-dev libdbus-glib-1-dev
 ### Using Poetry (Recommended)
 
 ```bash
-poetry run python src/videopanel_qt/main.py
+poetry run start
 ```
-
-### Using Virtual Environment
-
-1. **Activate the virtual environment**:
-
-   ```bash
-   poetry shell
-   ```
-
-2. **Run the application**:
-
-   ```bash
-   python src/videopanel_qt/main.py
-   ```
 
 ## Packaging (pyside6-deploy)
 
@@ -95,24 +81,14 @@ poetry run python src/videopanel_qt/main.py
    ```bash
    poetry install
    ```
-
-2. Generate the app icon (PNG + ICO):
-
-   ```bash
-   poetry run python scripts/generate_icon.py
-   ```
-
-   This creates [assets/videopanel_icon.png](assets/videopanel_icon.png) (used on Linux) and [assets/videopanel_icon.ico](assets/videopanel_icon.ico) (for Windows). The deploy spec already references the PNG.
-
-3. Build a distributable binary with the project spec file:
+1. Build a distributable binary with the project spec file:
 
    ```bash
    poetry run package
    ```
 
    The output lives under [src/videopanel_qt/deployment](src/videopanel_qt/deployment). Pass `--keep-deployment-files` if you want to inspect the generated Nuitka build folders instead of letting the tool clean them.
-
-3. Update [pysidedeploy.spec](pysidedeploy.spec) if you add new data files or QML modules. Running the command above will refresh the spec with discovered Qt modules and plugins.
+1. Update [pysidedeploy.spec](pysidedeploy.spec) if you add new data files or QML modules. Running the command above will refresh the spec with discovered Qt modules and plugins.
 
 ## Features
 
@@ -126,12 +102,8 @@ poetry run python src/videopanel_qt/main.py
 
 The application automatically detects music playback and provides enhanced formatting:
 
-- **Auto-Detection**: When `media_content_type: music` is detected, the media entity component is used
-- **Smart Parsing**: Formats common media strings like `Channel: Artist - Song`
 - **Color-Coded Display**: Channel, artist, and song displayed in different colors
 - **Album Art**: Automatically shows album art from `entity_picture` attribute
-
-See [MEDIA_ENTITY_AUTODETECT.md](MEDIA_ENTITY_AUTODETECT.md) for details.
 
 ### Playlist Management
 
@@ -189,18 +161,4 @@ sudo apt-get install qt6-base-dev libgl1-mesa-glx
 
 # Set environment variable if needed
 export QT_QPA_PLATFORM=xcb
-```
-
-### Python Version Issues
-
-Make sure you're using Python 3.12 or 3.13:
-
-```bash
-python --version
-```
-
-If you need to specify a different Python version for Poetry:
-
-```bash
-poetry env use python3.12
 ```

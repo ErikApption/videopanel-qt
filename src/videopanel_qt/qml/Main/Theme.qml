@@ -175,6 +175,15 @@ QtObject {
     
     // Function to set the image source for color extraction
     function extractColorsFromImage(imagePath) {
+        if (!imagePath || imagePath === "") {
+            resetToDefaultColors()
+            return
+        }
+        if (colorSourceImage === imagePath && imageSampler && imageSampler.refresh) {
+            // Force re-sampling when the same path is reused (e.g., updated artwork)
+            imageSampler.refresh()
+            return
+        }
         colorSourceImage = imagePath
     }
     

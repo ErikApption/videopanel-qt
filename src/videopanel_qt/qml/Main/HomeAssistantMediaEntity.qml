@@ -162,6 +162,9 @@ Rectangle {
                 } else if (status === Image.Ready) {
                     console.debug("Successfully loaded entity picture:", source)
                     _imageLoaded = true
+                    if (_useImageColors && source !== "") {
+                        Theme.extractColorsFromImage(source)
+                    }
                 }
             }
             

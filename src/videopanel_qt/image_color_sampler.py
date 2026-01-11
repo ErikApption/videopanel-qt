@@ -11,7 +11,7 @@ from typing import Optional
 from io import BytesIO
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
-from PySide6.QtCore import QObject, Signal, Property
+from PySide6.QtCore import QObject, Signal, Property, Slot
 from PIL import Image as PILImage
 import numpy as np
 from sklearn.cluster import KMeans
@@ -67,10 +67,11 @@ class ImageColorSampler(QObject):
     @image_source.setter
     def image_source(self, value: str) -> None:
         """Set the image source and trigger color extraction."""
-        if value != self._image_source:
-            self._image_source = value
-            if value:
-                self._extract_color_from_source(value)
+        normalized = value or ""
+        # Store latest value for refresh() even if it matches the current one
+        self._image_source = normalized
+        if normalized:
+            self._extract_color_from_source(normalized)
 
     @Property(int)
     def sample_size(self) -> int:
@@ -123,6 +124,12 @@ class ImageColorSampler(QObject):
     @prefer_bright_primary.setter
     def prefer_bright_primary(self, value: bool) -> None:
         self._prefer_bright_primary = bool(value)
+
+    @Slot()
+    def refresh(self) -> None:
+        """Re-run color extraction for the current image source."""
+        if self._image_source:
+            self._extract_color_from_source(self._image_source)
 
     def _extract_color_from_source(self, source: str) -> None:
         """

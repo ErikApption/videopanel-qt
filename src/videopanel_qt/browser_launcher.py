@@ -93,8 +93,8 @@ class BrowserLauncher(QObject):
                 return False
 
         candidates: List[List[str]] = [
-            chromium_args(['chromium', url]),
             chromium_args(['chromium-browser', url]),
+            chromium_args(['chromium', url]),
             chromium_args(['google-chrome-stable', url]),
             chromium_args(['google-chrome', url]),
             chromium_args(['brave-browser', url]),

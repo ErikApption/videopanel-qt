@@ -71,6 +71,9 @@ class BrowserLauncher(QObject):
                 args.append("--start-fullscreen")
             # Prefer opening a new window to avoid reusing existing session
             args.append("--new-window")
+            args.append("--user-data-dir=\"~/.config/chromium\"")
+            #args.append("--profile-directory=\"Default\"")
+            #app mode chromium --app=https://example.com
             return args
 
         def try_launch(cmd: List[str]) -> bool:

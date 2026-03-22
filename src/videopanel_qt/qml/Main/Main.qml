@@ -177,53 +177,55 @@ Window {
         }
     }
     
-    // Universal key handler for any key press in fullscreen mode
-    Keys.onPressed: function(event) {
-        // Escape key - exit fullscreen or quit
-        if (event.key === Qt.Key_Escape) {
-            console.log("Escape key pressed")
-            if (mainWindow.isFullScreen) {
-                console.log("Exiting fullscreen mode")
-                mainWindow.visibility = Window.Windowed
-            }
-            event.accepted = true
-            return
-        }
-        
-        // Q key - quit application (in fullscreen)
-        if (mainWindow.isFullScreen && event.key === Qt.Key_Q) {
-            console.log("Q key pressed in fullscreen mode, closing application")
-            event.accepted = true
-            Qt.quit()
-            return
-        }
-        
-        // Theme toggle shortcut (T key)
-        if (event.key === Qt.Key_T && event.modifiers === Qt.NoModifier) {
-            console.log("Toggling theme from " + Theme.mode + " to " + (Theme.mode === "dark" ? "light" : "dark"))
-            Theme.toggleTheme()
-            themeToast.show()
-            event.accepted = true
-            return
-        }
-        
-        // Previous video (Left Arrow)
-        if (event.key === Qt.Key_Left && event.modifiers === Qt.NoModifier) {
-            if (typeof mediaHandler !== "undefined") {
-                console.log("Previous video requested via keyboard (fullscreen)")
-                mediaHandler.previousVideo()
+    Item {
+        // Universal key handler for any key press in fullscreen mode
+        Keys.onPressed: function(event) {
+            // Escape key - exit fullscreen or quit
+            if (event.key === Qt.Key_Escape) {
+                console.log("Escape key pressed")
+                if (mainWindow.isFullScreen) {
+                    console.log("Exiting fullscreen mode")
+                    mainWindow.visibility = Window.Windowed
+                }
                 event.accepted = true
                 return
             }
-        }
-        
-        // Next video (Right Arrow)
-        if (event.key === Qt.Key_Right && event.modifiers === Qt.NoModifier) {
-            if (typeof mediaHandler !== "undefined") {
-                console.log("Next video requested via keyboard (fullscreen)")
-                mediaHandler.nextVideo()
+            
+            // Q key - quit application (in fullscreen)
+            if (mainWindow.isFullScreen && event.key === Qt.Key_Q) {
+                console.log("Q key pressed in fullscreen mode, closing application")
+                event.accepted = true
+                Qt.quit()
+                return
+            }
+            
+            // Theme toggle shortcut (T key)
+            if (event.key === Qt.Key_T && event.modifiers === Qt.NoModifier) {
+                console.log("Toggling theme from " + Theme.mode + " to " + (Theme.mode === "dark" ? "light" : "dark"))
+                Theme.toggleTheme()
+                themeToast.show()
                 event.accepted = true
                 return
+            }
+            
+            // Previous video (Left Arrow)
+            if (event.key === Qt.Key_Left && event.modifiers === Qt.NoModifier) {
+                if (typeof mediaHandler !== "undefined") {
+                    console.log("Previous video requested via keyboard (fullscreen)")
+                    mediaHandler.previousVideo()
+                    event.accepted = true
+                    return
+                }
+            }
+            
+            // Next video (Right Arrow)
+            if (event.key === Qt.Key_Right && event.modifiers === Qt.NoModifier) {
+                if (typeof mediaHandler !== "undefined") {
+                    console.log("Next video requested via keyboard (fullscreen)")
+                    mediaHandler.nextVideo()
+                    event.accepted = true
+                    return
+                }
             }
         }
     }

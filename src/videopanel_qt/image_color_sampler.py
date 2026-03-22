@@ -6,6 +6,7 @@ dominant color using K-means clustering for more sophisticated color extraction.
 """
 
 import logging
+import threading
 from pathlib import Path
 from typing import Optional
 from io import BytesIO
@@ -58,6 +59,17 @@ class ImageColorSampler(QObject):
         self._n_clusters = 5  # Number of clusters for K-means
         self._min_cluster_weight = 0.1  # Minimum weight threshold to consider a cluster dominant
         self._prefer_bright_primary = True  # Prefer brightest dominant color as primary
+        self._avoid_near_white = True
+        self._near_white_threshold = 235  # RGB channel threshold for treating colors as near-white
+        self._use_source_cache = True
+        self._max_cache_entries = 256
+        self._source_color_cache: dict[str, str] = {}
+        self._cache_fallback_results = False
+        self._http_timeout_seconds = 15.0
+        self._async_extraction = True
+        self._worker_lock = threading.Lock()
+        self._worker_running = False
+        self._pending_request: Optional[tuple[str, bool]] = None
 
     @Property(str, notify=color_extracted)
     def image_source(self) -> str:
@@ -71,67 +83,125 @@ class ImageColorSampler(QObject):
         # Store latest value for refresh() even if it matches the current one
         self._image_source = normalized
         if normalized:
-            self._extract_color_from_source(normalized)
-
-    @Property(int)
-    def sample_size(self) -> int:
-        """Get the canvas sample size."""
-        return self._sample_size
-
-    @sample_size.setter
-    def sample_size(self, value: int) -> None:
-        """Set the canvas sample size."""
-        if value != self._sample_size:
-            self._sample_size = max(8, value)  # Minimum 8x8
-
-    @Property(bool)
-    def enable_debug(self) -> bool:
-        """Get debug mode status."""
-        return self._enable_debug
-
-    @enable_debug.setter
-    def enable_debug(self, value: bool) -> None:
-        """Set debug mode."""
-        self._enable_debug = value
-
-    @Property(int)
-    def n_clusters(self) -> int:
-        """Get the number of clusters for K-means."""
-        return self._n_clusters
-
-    @n_clusters.setter
-    def n_clusters(self, value: int) -> None:
-        """Set the number of clusters for K-means."""
-        if value != self._n_clusters:
-            self._n_clusters = max(1, value)
-
-    @Property(float)
-    def min_cluster_weight(self) -> float:
-        """Minimum weight threshold to consider a cluster dominant."""
-        return self._min_cluster_weight
-
-    @min_cluster_weight.setter
-    def min_cluster_weight(self, value: float) -> None:
-        if value != self._min_cluster_weight:
-            # Clamp between 0 and 1
-            self._min_cluster_weight = max(0.0, min(1.0, float(value)))
-
-    @Property(bool)
-    def prefer_bright_primary(self) -> bool:
-        """Whether to prefer the brightest dominant color as primary."""
-        return self._prefer_bright_primary
-
-    @prefer_bright_primary.setter
-    def prefer_bright_primary(self, value: bool) -> None:
-        self._prefer_bright_primary = bool(value)
+            if self._enable_debug:
+                logger.debug("[ImageColorSampler] image_source set: %s", normalized)
+            self._schedule_extract(normalized, force_refresh=False)
+        elif self._enable_debug:
+            logger.debug("[ImageColorSampler] image_source cleared")
 
     @Slot()
     def refresh(self) -> None:
         """Re-run color extraction for the current image source."""
         if self._image_source:
-            self._extract_color_from_source(self._image_source)
+            if self._enable_debug:
+                logger.debug("[ImageColorSampler] refresh requested for: %s", self._image_source)
+            self._schedule_extract(self._image_source, force_refresh=False)
+        elif self._enable_debug:
+            logger.debug("[ImageColorSampler] refresh requested with empty source")
 
-    def _extract_color_from_source(self, source: str) -> None:
+    @Slot(str)
+    def extract_now(self, source: str) -> None:
+        """Explicitly extract color for a source, independent of property bindings."""
+        normalized = source or ""
+        self._image_source = normalized
+        if self._enable_debug:
+            logger.debug("[ImageColorSampler] extract_now called: %s", normalized)
+        if normalized:
+            self._schedule_extract(normalized, force_refresh=False)
+        else:
+            if self._enable_debug:
+                logger.debug("[ImageColorSampler] extract_now ignored empty source")
+
+    @Slot(str)
+    def extract_now_force(self, source: str) -> None:
+        """Force extraction for a source, bypassing source cache."""
+        normalized = source or ""
+        self._image_source = normalized
+        if self._enable_debug:
+            logger.debug("[ImageColorSampler] extract_now_force called: %s", normalized)
+        if normalized:
+            self._schedule_extract(normalized, force_refresh=True)
+
+    def _schedule_extract(self, source: str, force_refresh: bool) -> None:
+        if not source:
+            return
+
+        if not self._async_extraction:
+            self._extract_color_from_source(source, force_refresh=force_refresh)
+            return
+
+        with self._worker_lock:
+            # Coalesce rapid updates to the latest request.
+            self._pending_request = (source, force_refresh)
+            if self._worker_running:
+                if self._enable_debug:
+                    logger.debug("[ImageColorSampler] Coalesced pending request source=%s", source)
+                return
+            self._worker_running = True
+
+        if self._enable_debug:
+            logger.debug("[ImageColorSampler] Starting background extraction worker")
+
+        thread = threading.Thread(target=self._worker_loop, daemon=True)
+        thread.start()
+
+    def _worker_loop(self) -> None:
+        while True:
+            with self._worker_lock:
+                pending = self._pending_request
+                self._pending_request = None
+
+            if pending is None:
+                with self._worker_lock:
+                    self._worker_running = False
+                if self._enable_debug:
+                    logger.debug("[ImageColorSampler] Background extraction worker idle")
+                return
+
+            source, force_refresh = pending
+            try:
+                self._extract_color_from_source(source, force_refresh=force_refresh)
+            except Exception as e:
+                logger.error("[ImageColorSampler] Background extraction failed for %s: %s", source, str(e))
+
+    def _cache_key_for_source(self, source: str) -> str:
+        """Build a cache key; local files include stat metadata to detect file updates."""
+        normalized = source
+        if normalized.startswith("file://"):
+            normalized = normalized[7:]
+
+        parsed = urlparse(normalized)
+        if parsed.scheme in ("http", "https"):
+            return f"http:{normalized}"
+
+        path = Path(normalized)
+        if path.is_absolute():
+            try:
+                stat = path.stat()
+                return f"file:{normalized}|{stat.st_mtime_ns}|{stat.st_size}"
+            except OSError:
+                return f"file:{normalized}|missing"
+
+        return f"raw:{normalized}"
+
+    def _trim_cache_if_needed(self) -> None:
+        while len(self._source_color_cache) > self._max_cache_entries:
+            self._source_color_cache.pop(next(iter(self._source_color_cache)))
+
+    def _emit_color(self, source: str, cache_key: str, color: str, cacheable: bool) -> None:
+        if self._use_source_cache and cacheable:
+            self._source_color_cache[cache_key] = color
+            self._trim_cache_if_needed()
+        if self._enable_debug:
+            logger.debug(
+                "[ImageColorSampler] Emitting color source=%s color=%s cacheable=%s",
+                source,
+                color,
+                cacheable,
+            )
+        self.color_extracted.emit(color)
+
+    def _extract_color_from_source(self, source: str, force_refresh: bool = False) -> None:
         """
         Extract dominant color from the given image source.
 
@@ -139,6 +209,18 @@ class ImageColorSampler(QObject):
             source: Path or URL to the image file
         """
         try:
+            if self._enable_debug:
+                logger.debug("[ImageColorSampler] Starting extraction for source: %s", source)
+
+            cache_key = self._cache_key_for_source(source)
+            if self._use_source_cache and not force_refresh:
+                cached_color = self._source_color_cache.get(cache_key)
+                if cached_color:
+                    if self._enable_debug:
+                        logger.debug("[ImageColorSampler] Cache hit for source: %s -> %s", source, cached_color)
+                    self.color_extracted.emit(cached_color)
+                    return
+
             # Convert QUrl if necessary
             if source.startswith("file://"):
                 source = source[7:]  # Remove file:// protocol
@@ -154,17 +236,28 @@ class ImageColorSampler(QObject):
                         "User-Agent": "videopanel-qt/1.0",
                         "Accept": "image/*,*/*;q=0.8",
                     })
-                    with urlopen(req, timeout=5) as resp:
+                    with urlopen(req, timeout=self._http_timeout_seconds) as resp:
                         data = resp.read()
                     pil_image = PILImage.open(BytesIO(data))
+                    if self._enable_debug:
+                        logger.debug(
+                            "[ImageColorSampler] HTTP image fetched: %s (%d bytes)",
+                            source,
+                            len(data),
+                        )
                 except Exception as e:
                     logger.warning(
-                        "[ImageColorSampler] Failed to fetch image over HTTP %s: %s",
+                        "[ImageColorSampler] HTTP fetch failed %s: %s",
                         source,
-                        str(e)
+                        str(e),
                     )
                     color = self._get_fallback_color(source)
-                    self.color_extracted.emit(color)
+                    self._emit_color(
+                        source,
+                        cache_key,
+                        color,
+                        cacheable=self._cache_fallback_results,
+                    )
                     return
             else:
                 # Handle local files: require absolute path
@@ -175,12 +268,19 @@ class ImageColorSampler(QObject):
                         source
                     )
                     color = self._get_fallback_color(source)
-                    self.color_extracted.emit(color)
+                    self._emit_color(
+                        source,
+                        cache_key,
+                        color,
+                        cacheable=self._cache_fallback_results,
+                    )
                     return
 
                 # Try to load image with PIL
                 try:
                     pil_image = PILImage.open(source)
+                    if self._enable_debug:
+                        logger.debug("[ImageColorSampler] Local image opened: %s", source)
                 except Exception as e:
                     logger.warning(
                         "[ImageColorSampler] Failed to open image %s: %s",
@@ -188,15 +288,30 @@ class ImageColorSampler(QObject):
                         str(e)
                     )
                     color = self._get_fallback_color(source)
-                    self.color_extracted.emit(color)
+                    self._emit_color(
+                        source,
+                        cache_key,
+                        color,
+                        cacheable=self._cache_fallback_results,
+                    )
                     return
 
             # Resize for sampling
             pil_image.thumbnail((self._sample_size, self._sample_size), PILImage.Resampling.LANCZOS)
+            if self._enable_debug:
+                logger.debug(
+                    "[ImageColorSampler] Image prepared mode=%s size=%sx%s sample=%d",
+                    pil_image.mode,
+                    pil_image.size[0],
+                    pil_image.size[1],
+                    self._sample_size,
+                )
 
             # Extract dominant color using K-means
             primary_color = self._extract_dominant_color(pil_image)
-            self.color_extracted.emit(primary_color)
+            if self._enable_debug:
+                logger.debug("[ImageColorSampler] Extraction complete source=%s color=%s", source, primary_color)
+            self._emit_color(source, cache_key, primary_color, cacheable=True)
 
         except Exception as e:
             logger.error(
@@ -205,7 +320,12 @@ class ImageColorSampler(QObject):
                 str(e)
             )
             color = self._get_fallback_color(source)
-            self.color_extracted.emit(color)
+            self._emit_color(
+                source,
+                cache_key,
+                color,
+                cacheable=self._cache_fallback_results,
+            )
 
     def _extract_dominant_color(self, pil_image: PILImage.Image) -> str:
         """
@@ -272,12 +392,31 @@ class ImageColorSampler(QObject):
                 candidates = np.where(weights >= self._min_cluster_weight)[0]
                 if len(candidates) == 0:
                     candidates = np.arange(len(centroids))
+
+                if self._avoid_near_white:
+                    filtered_candidates = np.array(
+                        [i for i in candidates if not self._is_near_white(centroids[i])],
+                        dtype=int
+                    )
+                    if len(filtered_candidates) > 0:
+                        candidates = filtered_candidates
+                    elif self._enable_debug:
+                        logger.debug(
+                            "[ImageColorSampler] All bright candidates are near-white; allowing nearest fallback"
+                        )
+
                 # Select the candidate with highest brightness
                 dominant_idx = candidates[np.argmax(brightness[candidates])]
                 reason = "brightest"
             else:
                 # Default behavior: pick the most frequent color
-                dominant_idx = np.argmax(weights)
+                ordered = np.argsort(weights)[::-1]
+                dominant_idx = ordered[0]
+                if self._avoid_near_white:
+                    for idx in ordered:
+                        if not self._is_near_white(centroids[idx]):
+                            dominant_idx = idx
+                            break
                 reason = "most frequent"
 
             dominant_centroid = centroids[dominant_idx]
@@ -349,3 +488,12 @@ class ImageColorSampler(QObject):
             hash_value = ord(char) + ((hash_value << 5) - hash_value)
 
         return FALLBACK_COLORS[abs(hash_value) % len(FALLBACK_COLORS)]
+
+    def _is_near_white(self, rgb: np.ndarray) -> bool:
+        """Return True when all RGB channels are above configured near-white threshold."""
+        if isinstance(rgb, np.ndarray):
+            r, g, b = int(rgb[0]), int(rgb[1]), int(rgb[2])
+        else:
+            r, g, b = int(rgb[0]), int(rgb[1]), int(rgb[2])
+        t = self._near_white_threshold
+        return r >= t and g >= t and b >= t

@@ -5,7 +5,6 @@ MediaPlayerStatus 1.0 MediaPlayerStatus.qml
 HomeAssistantEntity 1.0 HomeAssistantEntity.qml
 HomeAssistantImageEntity 1.0 HomeAssistantImageEntity.qml
 HomeAssistantMediaEntity 1.0 HomeAssistantMediaEntity.qml
-ImageColorSampler 1.0 ImageColorSampler.qml
 SlotItem 1.0 SlotItem.qml
 CenterButtons 1.0 CenterButtons.qml
 singleton IconMap 1.0 IconMap.qml

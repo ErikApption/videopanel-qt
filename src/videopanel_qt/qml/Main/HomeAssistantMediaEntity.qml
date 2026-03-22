@@ -44,6 +44,8 @@ Rectangle {
     
     // Track when image has finished loading to enable responsive sizing
     property bool _imageLoaded: false
+    property string _lastColorRequestSource: ""
+    property string _lastReadySource: ""
     
     // Size properties
     implicitHeight: calculateHeight()
@@ -57,18 +59,22 @@ Rectangle {
     // React to Python-driven updates via bound properties
     onEntityValueChanged: parseMediaValue()
     onEntityPictureChanged: {
-        if (_useImageColors && entityPicture !== "") {
-            Theme.extractColorsFromImage(entityPicture)
-        } else {
+        if (Theme.colorExtractionDebug) {
+            console.log("[MediaEntity] entityPicture changed id=", entityId, "source=", entityPicture)
+        }
+        _lastReadySource = ""
+        if (!_useImageColors || entityPicture === "") {
             Theme.resetToDefaultColors()
+            _lastColorRequestSource = ""
         }
     }
     
     Component.onCompleted: {
         parseMediaValue()
-        if (_useImageColors && entityPicture !== "") {
-            Theme.extractColorsFromImage(entityPicture)
+        if (Theme.colorExtractionDebug) {
+            console.log("[MediaEntity] completed id=", entityId, "initial source=", entityPicture)
         }
+        // Wait for Image.Ready before requesting extraction.
     }
     
     // Calculate height based on visible elements
@@ -156,13 +162,25 @@ Rectangle {
             
             // Handle loading events
             onStatusChanged: {
+                if (Theme.colorExtractionDebug) {
+                    console.log("[MediaEntity] Image status changed id=", entityContainer.entityId, "status=", status, "source=", source)
+                }
                 if (status === Image.Error) {
                     console.warn("Failed to load entity picture:", source, "- Status:", status)
                     entityContainer._imageLoaded = false
                 } else if (status === Image.Ready) {
-                    console.debug("Successfully loaded entity picture:", source)
+                    if (source === entityContainer._lastReadySource) {
+                        if (Theme.colorExtractionDebug) {
+                            console.log("[MediaEntity] Duplicate Ready ignored id=", entityContainer.entityId, "source=", source)
+                        }
+                        entityContainer._imageLoaded = true
+                        return
+                    }
+                    entityContainer._lastReadySource = source
+                    console.debug("Successfully loaded entity picture id=", entityContainer.entityId, "source=", source)
                     entityContainer._imageLoaded = true
-                    if (_useImageColors && source !== "") {
+                    if (_useImageColors && source !== "" && source !== entityContainer._lastColorRequestSource) {
+                        entityContainer._lastColorRequestSource = source
                         Theme.extractColorsFromImage(source)
                     }
                 }
@@ -171,6 +189,10 @@ Rectangle {
             // Reset loaded flag when source changes
             onSourceChanged: {
                 entityContainer._imageLoaded = false
+                entityContainer._lastReadySource = ""
+                if (Theme.colorExtractionDebug) {
+                    console.log("[MediaEntity] Image source changed id=", entityContainer.entityId, "source=", source, "status=", status)
+                }
             }
         }
        

@@ -31,6 +31,7 @@ Rectangle {
     
     // Track when image has finished loading to enable responsive sizing
     property bool _imageLoaded: false
+    property string _lastReadySource: ""
     
     // Size properties
     //implicitWidth: 200
@@ -102,10 +103,21 @@ Rectangle {
             // Handle loading errors gracefully
             onStatusChanged: {
                 if (status === Image.Error) {
-                    console.warn("Failed to load entity picture:", source, "- Status:", status)
+                    console.warn("[ImageEntity] Failed to load entity picture id=", entityContainer.entityId,
+                                 "source=", source, "status=", status)
                     _imageLoaded = false
                 } else if (status === Image.Ready) {
-                    console.debug("Successfully loaded entity picture:", source)
+                    if (source === entityContainer._lastReadySource) {
+                        if (Theme.colorExtractionDebug) {
+                            console.log("[ImageEntity] Duplicate Ready ignored id=", entityContainer.entityId,
+                                        "source=", source)
+                        }
+                        _imageLoaded = true
+                        return
+                    }
+                    entityContainer._lastReadySource = source
+                    console.debug("[ImageEntity] Successfully loaded entity picture id=", entityContainer.entityId,
+                                  "source=", source)
                     _imageLoaded = true
                 }
             }
@@ -113,6 +125,7 @@ Rectangle {
             // Reset loaded flag when source changes
             onSourceChanged: {
                 _imageLoaded = false
+                entityContainer._lastReadySource = ""
             }
         }
        

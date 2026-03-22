@@ -11,6 +11,7 @@ QtObject {
     
     // Image source for color extraction (set this to extract colors from an image)
     property string colorSourceImage: ""
+    property bool colorExtractionDebug: true
     
     // Internal flags
     property bool _useExtractedColors: false
@@ -147,44 +148,79 @@ QtObject {
     
     // Image color sampler for dynamic color extraction
     property ImageColorSampler imageSampler: ImageColorSampler {
-        sample_size: 32
-        n_clusters: 5
-        enable_debug: false
-    }
-    
-    // Handle color extraction signal
-    property Connections _imageSamplerConnections: Connections {
-        target: imageSampler
-        function onColor_extracted(primaryColor) {
-            theme._extractedPrimaryColor = Qt.lighter(primaryColor, 1.5)
-            theme._extractedSecondaryColor = primaryColor
-            theme._useExtractedColors = true
-            console.log("Theme colors extracted from image:", primaryColor)
+        image_source: theme.colorSourceImage
+
+        // Keep theme colors in sync with sampler output.
+        onColor_extracted: function(primaryColor) {
+            if (theme.colorExtractionDebug) {
+                console.log("[Theme] color_extracted source=", theme.colorSourceImage,
+                            "color=", primaryColor)
+            }
+            if (!primaryColor || primaryColor === "") {
+                _useExtractedColors = false
+                return
+            }
+            _extractedPrimaryColor = Qt.lighter(primaryColor, 1.5)
+            _extractedSecondaryColor = primaryColor
+            _useExtractedColors = true
+        }
+
+        Component.onCompleted: {
+            // If a source was set before sampler creation, process it now.
+            if (theme.colorSourceImage !== "" && extract_now) {
+                if (theme.colorExtractionDebug) {
+                    console.log("[Theme] Sampler completed; extracting existing source:", theme.colorSourceImage)
+                }
+                extract_now(theme.colorSourceImage)
+            }
         }
     }
-    
-    // Monitor colorSourceImage changes
-    onColorSourceImageChanged: {
-        if (colorSourceImage !== "") {
-            imageSampler.image_source = colorSourceImage
-        } else {
-            // Reset to default colors when no image
-            _useExtractedColors = false
+
+    function _requestColorExtraction(imagePath) {
+        if (!imageSampler) {
+            if (colorExtractionDebug) {
+                console.warn("[Theme] imageSampler missing; cannot extract", imagePath)
+            }
+            return
+        }
+
+        if (colorExtractionDebug) {
+            console.log("[Theme] Requesting extraction source=", imagePath)
+        }
+
+        // Explicit call path is more robust than relying on property binding timing.
+        if (imageSampler.extract_now) {
+            imageSampler.extract_now(imagePath)
+            return
+        }
+
+        imageSampler.image_source = imagePath
+        if (imageSampler.refresh) {
+            imageSampler.refresh()
         }
     }
     
     // Function to set the image source for color extraction
     function extractColorsFromImage(imagePath) {
         if (!imagePath || imagePath === "") {
+            if (colorExtractionDebug) {
+                console.warn("[Theme] extractColorsFromImage called with empty path")
+            }
             resetToDefaultColors()
             return
         }
+
+        if (colorExtractionDebug) {
+            console.log("[Theme] extractColorsFromImage called:", imagePath)
+        }
+
         if (colorSourceImage === imagePath && imageSampler && imageSampler.refresh) {
-            // Force re-sampling when the same path is reused (e.g., updated artwork)
-            imageSampler.refresh()
+            _requestColorExtraction(imagePath)
             return
         }
+
         colorSourceImage = imagePath
+        _requestColorExtraction(imagePath)
     }
     
     // Function to reset to default colors

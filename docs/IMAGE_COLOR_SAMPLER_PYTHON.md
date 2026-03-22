@@ -175,3 +175,59 @@ Potential improvements:
 - Caching of sampled colors by image path
 - Weighted clustering (center pixels more important)
 - Custom color space selection
+
+---
+
+## Debug Output
+
+Enable debug mode to see what colors are being sampled:
+
+```bash
+poetry run python src/videopanel_qt/main.py --debug
+```
+
+Or enable at runtime:
+```qml
+Theme.colorSampler.enableDebug = true
+```
+
+### Console Output Examples
+
+**Orange album art (all samples agree):**
+```
+Sample 0 RGB: 255 150 80 Alpha: 255  Quantized to: #FF9966
+Sample 1 RGB: 245 140 75 Alpha: 255  Quantized to: #FF9966
+...
+Total samples: 5  Color counts: {"#FF9966":5}
+Extracted dominant color from image: #FF9966
+```
+
+**Mixed colors (most common wins):**
+```
+Sample 0 RGB: 200 100 80 Alpha: 255  Quantized to: #FF6666
+Sample 1 RGB: 150 180 90 Alpha: 255  Quantized to: #CCCC66
+Sample 2 RGB: 180 120 90 Alpha: 255  Quantized to: #FF9966
+Sample 3 RGB: 195 110 85 Alpha: 255  Quantized to: #FF6666
+Sample 4 RGB: 185 115 88 Alpha: 255  Quantized to: #FF9966
+Total samples: 5  Color counts: {"#FF6666":2,"#CCCC66":1,"#FF9966":2}
+Extracted dominant color from image: #FF6666
+```
+
+**Dark/unsaturated image (fallback):**
+```
+Sample 0 RGB: 25 25 25 Alpha: 255    Skipped (transparent or too dark)
+Sample 1 RGB: 120 125 130 Alpha: 255 Skipped (low saturation)
+...
+Total samples: 0  Color counts: {}
+Using fallback color: #FF6B6B
+```
+
+### Interpreting Output
+
+- **Sample N RGB / Quantized to**: pixel value mapped to nearest color family
+- **Skipped**: pixel ignored (too dark, transparent, or low saturation)
+- **Total samples**: valid samples counted
+- **Color counts**: votes per color family
+- **Extracted / Using fallback**: final selected color
+
+If colors don't match the image, check that the RGB values in the console match expectations. Unexpected values suggest the canvas isn't rendering correctly — try increasing `sampleSize`.

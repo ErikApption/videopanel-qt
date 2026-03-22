@@ -103,6 +103,35 @@ The implementation logs all operations at DEBUG level:
 ## Future Enhancements
 
 1. **systemd-inhibit**: For modern Linux systems with proper lifecycle management
-2. **DBus inhibition**: Direct desktop environment integration
-3. **Platform-specific**: macOS and Windows support
+2. **Platform-specific**: macOS and Windows support
+
+---
+
+## D-Bus Power Management (Enhanced)
+
+The `ScreenSaverManager` uses D-Bus services as the **primary** inhibition method, with the legacy `xset`/`gsettings` approach as fallback.
+
+### D-Bus Services (tried in order)
+
+| Service | Desktop | Method |
+|---------|---------|--------|
+| `org.freedesktop.ScreenSaver` | Cross-DE standard | `Inhibit(app, reason) → cookie` |
+| `org.freedesktop.PowerManagement` | Cross-DE standard | `Inhibit(reason) → cookie` |
+| `org.gnome.SessionManager` | GNOME | `Inhibit(app, xid, reason, flags) → cookie` |
+| `org.kde.Solid.PowerManagement` | KDE | `AddInhibition(types, name, reason) → cookie` |
+| `org.freedesktop.login1` | systemd | `Inhibit("idle:sleep", ...) → fd` |
+
+Successfully obtained inhibition cookies are stored and released on cleanup (fullscreen exit, app shutdown, SIGTERM).
+
+### Installation
+
+```toml
+# pyproject.toml
+[tool.poetry.dependencies]
+dbus-python = "^1.3.2"
+```
+
+### Usage
+
+The D-Bus integration is automatic — no configuration required. The manager tries each service and uses the first one that succeeds.
 4. **Configuration**: User-configurable activity simulation intervals

@@ -1,158 +1,112 @@
 # HomeAssistantMediaEntity Component
 
-## Overview
+A specialized QML component for displaying media player information from Home Assistant. Parses the common `<channel>: <artist> - <song>` format and renders each part on separate colored lines with optional album art.
 
-The `HomeAssistantMediaEntity` component is a specialized QML component for displaying media player information from Home Assistant with improved formatting. It parses the common media format `<channel>: <artist> - <song>` and displays each component on separate lines with customizable colors.
+## Auto-Detection
 
-## Features
+The `HomeAssistantMediaEntity` component is **automatically selected** by `EntityManager` based on entity attributes — no explicit type configuration required:
 
-- **Smart Parsing**: Automatically splits media strings into channel, artist, and song components
-- **Color-Coded Display**: Each component has its own color for better readability
-  - Channel: Light blue (#4FC3F7)
-  - Artist: Green (#81C784)
-  - Song: Default value color (from Theme)
-- **Album Art Support**: Displays entity picture (album art) with rounded corners
-- **Flexible Layout**: Adapts to different content formats (with/without channel, artist, etc.)
-- **Configurable**: All colors, fonts, and sizes can be customized
+1. **Media Player** (Priority 1): `media_content_type == "music"` → `HomeAssistantMediaEntity`
+2. **Image Entity** (Priority 2): entity has `entity_picture` → `HomeAssistantImageEntity`
+3. **Standard** (Priority 3): → `HomeAssistantEntity`
 
-## Usage in layout.yaml
-
-To use the `HomeAssistantMediaEntity` component in your layout configuration:
+Just reference your media player in `layout.yaml` and detection is automatic:
 
 ```yaml
-bottom:
-  - type: homeassistantmedia
-    props:
-      entityId: media_player.living_room
-      entityTitle: "Now Playing"  # Optional title text
-      imageSize: 80  # Optional album art size (default: 64)
-      channelColor: "#4FC3F7"  # Optional custom channel color
-      artistColor: "#81C784"   # Optional custom artist color
-      songColor: "#cde4ff"     # Optional custom song color
+Layouts:
+  - Position: "TopCenter"
+    Items:
+      - Entities: ["media_player.kitchen_mpd.attribute.media_title"]
+        Title: "Now Playing"
 ```
 
-## Supported Format Variations
+When Home Assistant reports `media_content_type: music`, the formatted media view activates. Detection re-runs in real-time as playback state changes.
 
-The component intelligently handles various media string formats:
+### Manual Override
 
-1. **Full format**: `Radio Station: Artist Name - Song Title`
-   - Displays all three components on separate lines
-
-2. **Artist and Song only**: `Artist Name - Song Title`
-   - Displays artist and song (no channel line)
-
-3. **Plain text**: `Song Title`
-   - Displays as song only (no artist or channel)
-
-## Parsing Logic
-
-- **Channel detection**: Looks for `: ` (colon + space) separator
-- **Artist/Song split**: Looks for ` - ` (space + dash + space) separator
-- **Fallback**: If no separators found, entire string displays as song
-
-## Examples
-
-### Example 1: Radio Station with Full Info
-Input: `BBC Radio 2: The Beatles - Hey Jude`
-
-Display:
-```
-BBC Radio 2        [light blue]
-The Beatles        [green]
-Hey Jude           [default]
-```
-
-### Example 2: Spotify Playing
-Input: `John Mayer - Gravity`
-
-Display:
-```
-John Mayer         [green]
-Gravity            [default]
-```
-
-### Example 3: Simple Text
-Input: `Classical Music Mix`
-
-Display:
-```
-Classical Music Mix [default]
-```
-
-## Customization
-
-### Colors
-You can override the default colors in your layout configuration:
+Force a specific type regardless of attributes:
 
 ```yaml
-- type: homeassistantmedia
-  props:
-    entityId: media_player.spotify
-    channelColor: "#FF6B6B"  # Red
-    artistColor: "#4ECDC4"   # Teal
-    songColor: "#FFE66D"     # Yellow
+- Type: "homeassistantmedia"
+  Entities: ["media_player.spotify"]
+  Title: "Spotify"
 ```
 
-### Font Sizes
-The component uses relative font sizes based on the Theme:
-- Channel: 85% of value size
-- Artist: 90% of value size
-- Song: 100% of value size (standard)
-
-### Image Size
-Control the album art size:
+## Configuration
 
 ```yaml
-- type: homeassistantmedia
-  props:
-    entityId: media_player.sonos
-    imageSize: 100  # Larger album art
+Layouts:
+  - Position: "TopCenter"
+    Items:
+      - Type: "homeassistantmedia"
+        Entities: ["media_player.kitchen_mpd.attribute.media_title"]
+        Title: "Now Playing"
+        Props:
+          imageSize: 80          # Album art size in pixels (default: 64)
+          channelColor: "#4FC3F7"  # Light blue
+          artistColor: "#81C784"   # Green
+          songColor: "#cde4ff"     # Default song color
 ```
 
-## Comparison with Other Entity Components
+### Props Reference
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `imageSize` | number | 64 | Album art size in pixels |
+| `channelColor` | string | `"#4FC3F7"` | Channel name color |
+| `artistColor` | string | `"#81C784"` | Artist name color |
+| `songColor` | string | `Theme.valueDefault` | Song title color |
+| `channelFontSize` | number | `Theme.valueSize * 0.85` | Channel font size |
+| `artistFontSize` | number | `Theme.valueSize * 0.9` | Artist font size |
+| `songFontSize` | number | `Theme.valueSize` | Song font size |
+
+## Supported Media String Formats
+
+| Input | Channel | Artist | Song |
+|-------|---------|--------|------|
+| `BBC Radio 1: Coldplay - Yellow` | BBC Radio 1 | Coldplay | Yellow |
+| `Daft Punk - Get Lucky` | _(none)_ | Daft Punk | Get Lucky |
+| `Classical Music Mix` | _(none)_ | _(none)_ | Classical Music Mix |
+
+**Parsing rules:**
+- Channel: split on `: ` (colon + space)
+- Artist/Song: split on ` - ` (space + dash + space)
+- Empty sections are hidden automatically
+
+## Album Art Color Extraction
+
+When album art is present via `entityPicture`, the component automatically derives `artistColor` and `songColor` from the artwork using pixel sampling:
+
+1. Samples 5 strategic pixels from a 32×32 canvas render of the art
+2. Quantizes each pixel to a major color family (Red, Orange, Yellow, Green, Cyan, Blue, Purple, Magenta)
+3. Selects the most common color family as primary
+4. Artist text uses a **lighter** shade (1.2×); song text uses a **darker** shade (1.15×)
+5. Smooth color transitions animate when artwork changes
+
+Configured `artistColor`/`songColor` props are used as fallback when no album art is available.
+
+## Component Comparison
 
 | Component | Use Case |
 |-----------|----------|
-| `HomeAssistantEntity` | Standard sensor display (single line) |
-| `HomeAssistantImageEntity` | Sensors with image support (camera, weather) |
-| `HomeAssistantMediaEntity` | Media players with formatted song info |
+| `homeassistant` | Standard sensor (text only) |
+| `homeassistantimage` | Entity with a picture (person, camera, weather) |
+| `homeassistantmedia` | Media player with formatted song info |
 
-## Integration with Entity Manager
+## QML Properties
 
-The component works seamlessly with the existing `EntityManager` system:
+- `entityId` — Home Assistant entity ID
+- `entityTitle` — Optional title (e.g., `"Now Playing"`)
+- `entityValue` — Raw media string from Home Assistant
+- `entityPicture` — URL to album art (triggers color extraction when set)
+- `channelColor`, `artistColor`, `songColor` — Color overrides
+- `imageSize` — Album art dimensions (default: 64px)
+- `parsedChannel`, `parsedArtist`, `parsedSong` — Parsed components (internal)
 
-- Auto-updates when media state changes
-- Supports Home Assistant entity pictures (album art)
-- Reactive to all entity property changes
-- Works with WebSocket real-time updates
+## Troubleshooting
 
-## Technical Details
+**Formatted view not appearing**: Check that the media player has `media_content_type: "music"` in Home Assistant Developer Tools → States.
 
-### QML Properties
+**Wrong colors from album art**: Enable debug mode (`--debug`) to see pixel sampling output in the console.
 
-- `entityId`: Home Assistant entity ID
-- `entityTitle`: Optional title text (e.g., "Now Playing")
-- `entityValue`: Raw media string from Home Assistant
-- `entityPicture`: URL to album art/entity picture
-- `channelColor`, `artistColor`, `songColor`: Color customization
-- `imageSize`: Album art dimensions (default: 64px)
-
-### Internal Properties
-
-- `parsedChannel`: Extracted channel name
-- `parsedArtist`: Extracted artist name
-- `parsedSong`: Extracted song title
-
-### Functions
-
-- `parseMediaValue()`: Parses the media string into components
-- `updateEntity(title, value)`: Updates entity data programmatically
-- `setStyle(...)`: Apply custom styling
-
-## Best Practices
-
-1. **Use specific entity type**: Set type to `homeassistantmedia` in layout.yaml
-2. **Provide meaningful title**: Use entityTitle to label the media source
-3. **Test with various formats**: Ensure your media player outputs compatible strings
-4. **Customize colors**: Match colors to your UI theme for consistency
-5. **Appropriate sizing**: Use imageSize to balance album art with text content
+**Parsing not working correctly**: The component expects `: ` and ` - ` separators. Check your media player's `media_title` attribute format.

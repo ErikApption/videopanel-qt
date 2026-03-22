@@ -6,16 +6,12 @@ The `HomeAssistantImageEntity` QML component now supports displaying entity pict
 
 ## How It Works
 
-### Automatic Detection
-
-When Home Assistant provides an `entity_picture` attribute for an entity, the system automatically:
+When Home Assistant provides an `entity_picture` attribute, the system automatically:
 1. Extracts the picture URL from the entity attributes
 2. Sets the slot type to `homeassistantimage` instead of `homeassistant`
 3. Displays the entity with its picture using the `HomeAssistantImageEntity` component
 
-**This means person entities, media players with album art, and other entities with pictures "just work" automatically!**
-
-## How It Works
+**Person entities, media players with album art, and other entities with pictures "just work" automatically!**
 
 ### Python Backend (`entity_manager.py`)
 

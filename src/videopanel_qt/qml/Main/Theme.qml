@@ -163,16 +163,6 @@ QtObject {
         }
     }
     
-    // Monitor colorSourceImage changes
-    onColorSourceImageChanged: {
-        if (colorSourceImage !== "") {
-            imageSampler.image_source = colorSourceImage
-        } else {
-            // Reset to default colors when no image
-            _useExtractedColors = false
-        }
-    }
-    
     // Function to set the image source for color extraction
     function extractColorsFromImage(imagePath) {
         if (!imagePath || imagePath === "") {

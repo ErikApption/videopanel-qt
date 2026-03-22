@@ -180,4 +180,73 @@ All changes are backward compatible:
 - Existing functionality is preserved
 - No changes to QML interface
 - No changes to playlist file formats
+
+---
+
+## Retry Logic for Transient Failures
+
+Files being written/copied while the playlist starts can cause transient errors. The application automatically retries before giving up:
+
+- **2 retries** with **1-second delay** before skipping a video
+- Retry count configurable via `self.max_retries` in `MediaEventHandler.__init__()`
+- Retry delay configurable via `QTimer.singleShot(1000, ...)` in `_handle_invalid_media()`
+
+**Console output for a transient error that resolves:**
+```
+[Python] Media status changed: InvalidMedia
+[Python] Retrying video (attempt 1/2) - file may have been temporarily locked
+[Python] Media status changed: LoadedMedia
+[Python] Media loaded successfully and ready to play
+```
+
+**Console output for a permanently corrupted file:**
+```
+[Python] Media status changed: InvalidMedia
+[Python] Retrying video (attempt 1/2)
+[Python] Retrying video (attempt 2/2)
+[Python] Max retries (2) reached for current video
+[Python] Skipping to next video in playlist
+```
+
+### Adjusting Retry Behavior
+
+```python
+# In MediaEventHandler.__init__():
+self.max_retries = 2  # Set to 0 to disable retries
+
+# In _handle_invalid_media():
+QTimer.singleShot(1000, self._retry_current_video)  # Increase for slow network storage
+```
+
+---
+
+## Title Display for Corrupted Videos
+
+Video titles update **immediately** when loading starts, not after load completes. This ensures the UI always reflects what the player is attempting, even through failures.
+
+- Title updates in `load_video_item()` before the media player source is set
+- On `LoadedMedia`: title is re-confirmed (guards against rapid concurrent changes)
+- Failed videos never "blank out" the title — the next video's title appears immediately
+
+---
+
+## FFmpeg Warning Suppression
+
+Non-fatal FFmpeg warnings appear for videos that play correctly. The application suppresses them:
+
+```python
+# In main.py (before Qt imports)
+os.environ["AV_LOG_FORCE_NOCOLOR"] = "1"
+os.environ["FFREPORT"] = "file=/dev/null:level=fatal"  # Redirect all FFmpeg logs
+```
+
+**Shell-level backup filter in `run.sh`:**
+```bash
+poetry run start -p /data/Videos/playlist.yaml -f 2>&1 | \
+    grep -v "mov,mp4,m4a,3gp,3g2,mj2\|h264\|Invalid NAL\|Packet corrupt\|partial file"
+```
+
+If warnings still appear, they come from a different layer. Options:
+- Redirect stderr completely: `poetry run ... 2>/dev/null` (hides Python errors too)
+- For debugging, remove the grep filter from `run.sh`
 - Same API for external integrations

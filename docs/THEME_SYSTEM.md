@@ -216,4 +216,76 @@ poetry run python src/videopanel_qt/main.py --debug
 
 - All existing QML components automatically inherit theme changes
 - No breaking changes to existing color usage
+
+---
+
+## Dynamic Color Extraction from Images
+
+The Theme singleton supports extracting `valueDefault` and `valueSecondary` colors from images (album art, video thumbnails, etc.) using the `ImageColorSampler`.
+
+### API
+
+```qml
+// Extract dominant colors from an image
+Theme.extractColorsFromImage("file:///path/to/image.jpg")
+
+// Reset to default theme colors
+Theme.resetToDefaultColors()
+```
+
+Set `colorSourceImage` to trigger extraction automatically:
+
+```qml
+Theme.colorSourceImage = "file:///path/to/image.jpg"
+```
+
+### How It Works
+
+1. Image is resized to 32×32 and analyzed using K-means clustering (5 clusters)
+2. The most frequent color cluster becomes the primary color
+3. A secondary color (1.3× lighter) is derived
+4. **Dark theme**: extracted colors used as-is
+5. **Light theme**: extracted colors darkened 1.5× for proper contrast
+6. Both `valueDefault` and `valueSecondary` update, triggering QML bindings
+
+### Usage Examples
+
+**Album art integration:**
+```qml
+HomeAssistantMediaEntity {
+    onEntityPictureChanged: {
+        entityPicture !== "" 
+            ? Theme.extractColorsFromImage(entityPicture)
+            : Theme.resetToDefaultColors()
+    }
+}
+```
+
+**Video thumbnail integration:**
+```qml
+MediaPlayer {
+    onSourceChanged: {
+        if (videoThumbnailPath)
+            Theme.extractColorsFromImage(videoThumbnailPath)
+    }
+}
+```
+
+### Configuration
+
+Modify in `Theme.qml`:
+
+```qml
+ImageColorSampler {
+    sampleSize: 32    // Resize to 32×32 for analysis
+    n_clusters: 5     // Number of color clusters to extract
+    enableDebug: false
+}
+```
+
+### Troubleshooting
+
+- Ensure image path is absolute or uses `file://` protocol
+- Enable debug: `Theme.colorSampler.enableDebug = true`
+- Colors not updating: check image is readable and path is correct
 - Backwards compatible with existing installations

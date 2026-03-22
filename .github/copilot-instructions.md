@@ -91,7 +91,7 @@ pytest tests/test_playlist_manager.py::TestAsyncPlaylistManager -v
 - **Flat module structure**: Core logic in `src/videopanel_qt/` root (not nested packages)
 - **QML co-location**: QML files mirror Python module structure
 - **Config separation**: YAML configs in project root, not in src/
-- **Documentation pattern**: Separate `.md` files for major features (see `PLAYLIST_MANAGER_README.md`)
+- **Documentation pattern**: Separate `.md` files for major features only (see `PLAYLIST_MANAGER_README.md`). Do not add documentation for fixes or tests.
 
 ### Time Handling
 - **UTC internally**: All datetime calculations in UTC, convert for display
@@ -105,4 +105,3 @@ pytest tests/test_playlist_manager.py::TestAsyncPlaylistManager -v
 2. **QML integration**: Register new Python types in `main.py` before QML engine creation
 3. **Playlist logic**: Test edge cases with `freezegun` for date/time scenarios
 4. **Home Assistant features**: Mock API responses in tests; validate with real instance
-5. **Video handling**: Test with various formats; check Qt Multimedia compatibility

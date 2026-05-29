@@ -178,28 +178,37 @@ class LayoutConfig(BaseModel):
 class ConfigLoader:
     """Enhanced utility class for loading all configuration files with validation."""
     
-    def __init__(self, config_dir: Union[str, Path] = '.'):
-        """Initialize with configuration directory path."""
+    def __init__(self, config_dir: Union[str, Path] = '.', playlist_path: Union[str, Path, None] = None):
+        """Initialize with configuration directory path.
+        
+        Args:
+            config_dir: Base directory for configuration files.
+            playlist_path: Path to the playlist file. If provided, load_layout_config
+                          will look for layout.yaml in the same directory as the playlist.
+        """
         self.config_dir = Path(config_dir)
-   
+        self.playlist_dir: Optional[Path] = None
+        if playlist_path is not None:
+            resolved = Path(playlist_path).resolve()
+            self.playlist_dir = resolved.parent
     
-    def load_layout_config(self, filename: str = 'layout.yaml', preferred_dir: Union[str, Path, None] = None) -> LayoutConfig:
+    def load_layout_config(self, filename: str = 'layout.yaml') -> LayoutConfig:
         """Load and validate layout configuration.
+        
+        Looks for the layout file in the playlist's directory first (if a playlist
+        path was provided to ConfigLoader), then falls back to config_dir.
         
         Args:
             filename: Name of the layout config file (default: 'layout.yaml')
-            preferred_dir: Optional directory to check first for the layout file.
-                          If provided and the file exists there, it will be used.
-                          Otherwise, falls back to self.config_dir.
         """
-        # Check preferred directory first if provided
-        if preferred_dir is not None:
-            preferred_path = Path(preferred_dir) / filename
+        # Check playlist directory first if available
+        if self.playlist_dir is not None:
+            preferred_path = self.playlist_dir / filename
             if preferred_path.exists():
                 logger.info(f"Loading layout config from playlist directory: {preferred_path}")
                 return LayoutConfig.load_from_yaml(preferred_path)
             else:
-                logger.debug(f"No layout config found in preferred directory: {preferred_path}")
+                logger.debug(f"No layout config found in playlist directory: {preferred_path}")
         
         # Fall back to default config directory
         file_path = self.config_dir / filename

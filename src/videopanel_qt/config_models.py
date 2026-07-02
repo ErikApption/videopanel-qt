@@ -162,7 +162,7 @@ class ConfigLoader:
                 logger.info(f"Loading layout config from playlist directory: {resolved}")
                 return LayoutConfig.load_from_yaml(resolved)
             else:
-                logger.debug(f"No layout config found in preferred directory: {Path(preferred_dir).resolve() / filename}")
+                logger.debug(f"No layout config found in playlist directory: {self.playlist_dir.resolve() / filename}")
         
         # Fall back to default config directory
         file_path = self.config_dir / filename

@@ -196,17 +196,19 @@ class ConfigLoader:
         if preferred_dir is not None:
             preferred_path = Path(preferred_dir) / filename
             if preferred_path.exists():
-                logger.info(f"Loading layout config from playlist directory: {preferred_path}")
-                return LayoutConfig.load_from_yaml(preferred_path)
+                resolved = preferred_path.resolve()
+                logger.info(f"Loading layout config from playlist directory: {resolved}")
+                return LayoutConfig.load_from_yaml(resolved)
             else:
-                logger.debug(f"No layout config found in preferred directory: {preferred_path}")
+                logger.debug(f"No layout config found in preferred directory: {Path(preferred_dir).resolve() / filename}")
         
         # Fall back to default config directory
         file_path = self.config_dir / filename
         if not file_path.exists():
-            raise FileNotFoundError(f"Layout config file not found: {file_path}")
-        logger.info(f"Loading layout config from default directory: {file_path}")
-        return LayoutConfig.load_from_yaml(file_path)
+            raise FileNotFoundError(f"Layout config file not found: {file_path.resolve()}")
+        resolved = file_path.resolve()
+        logger.info(f"Loading layout config from default directory: {resolved}")
+        return LayoutConfig.load_from_yaml(resolved)
         
     def validate_configs(self) -> dict[str, bool]:
         """Validate all configuration files and return validation status."""

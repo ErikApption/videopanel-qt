@@ -733,11 +733,11 @@ def main():
     logger = logging.getLogger(__name__)
 
     # Determine playlist directory for layout config lookup
-    playlist_path = args.playlist or "playlist.yaml"
-    playlist_dir = Path(playlist_path).parent if playlist_path else Path(".")
+    playlist_path = Path(args.playlist or "playlist.yaml").resolve()
+    playlist_dir = playlist_path.parent
     
     loader = ConfigLoader()
-    layout_config = loader.load_layout_config(preferred_dir=playlist_dir)  # Validates automatically    
+    layout_config = loader.load_layout_config(preferred_dir=playlist_dir)  # Validates automatically
 
     app = QGuiApplication(sys.argv)
     

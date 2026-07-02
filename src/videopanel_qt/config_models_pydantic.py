@@ -149,7 +149,7 @@ class LayoutConfig(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
     
     rotation_timer_seconds: Optional[int] = Field(10, alias='RotationTimerSeconds', gt=0)
-    url_rotation: List[URLRotationItem] = Field(..., alias='URLRotation')
+    url_rotation: List[URLRotationItem] = Field(default_factory=list, alias='URLRotation')
     layouts: List[Layout] = Field(..., alias='Layouts')
     menu: Optional[MenuConfig] = Field(None, alias='Menu')
 

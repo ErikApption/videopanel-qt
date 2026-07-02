@@ -1,0 +1,5 @@
+
+```
+QT_IM_MODULE=ibus
+IBUS_USE_PORTAL=1
+```

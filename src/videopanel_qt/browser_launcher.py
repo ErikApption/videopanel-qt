@@ -70,8 +70,10 @@ class BrowserLauncher(QObject):
             if self.full_screen:
                 args.append("--start-fullscreen")
             # Prefer opening a new window to avoid reusing existing session
+            # becomes /run/user/1000/psd/kitchen-chromium/Default
             args.append("--new-window")
-            args.append("--user-data-dir=\"~/.config/chromium\"")
+            user_data_dir = os.path.abspath(os.path.expanduser("~/.config/chromium"))
+            args.append(f"--user-data-dir={user_data_dir}")
             #args.append("--profile-directory=\"Default\"")
             #app mode chromium --app=https://example.com
             return args

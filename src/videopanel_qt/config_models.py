@@ -145,30 +145,50 @@ class ConfigLoader:
         file_path = self.config_dir / filename
         return AppSettings.load_from_yaml(file_path)
     
-    def load_layout_config(self, filename: str = 'layout.yaml') -> LayoutConfig:
+    def load_layout_config(self, filename: str = 'layout') -> LayoutConfig:
         """Load layout configuration.
         
         Looks for the layout file in the playlist's directory first (if a playlist
         path was provided to ConfigLoader), then falls back to config_dir.
+        Searches for both .yaml and .json extensions.
         
         Args:
-            filename: Name of the layout config file (default: 'layout.yaml')
+            filename: Base name of the layout config file without extension (default: 'layout')
         """
+        # Determine candidate filenames (support both yaml and json)
+        base = Path(filename)
+        if base.suffix in ('.yaml', '.yml', '.json'):
+            candidates = [filename]
+            if base.suffix == '.json':
+                candidates.append(str(base.with_suffix('.yaml')))
+            else:
+                candidates.append(str(base.with_suffix('.json')))
+        else:
+            candidates = [f"{filename}.yaml", f"{filename}.json"]
+        
         # Check playlist directory first if available
         if self.playlist_dir is not None:
-            preferred_path = self.playlist_dir / filename
-            if preferred_path.exists():
-                resolved = preferred_path.resolve()
-                logger.info(f"Loading layout config from playlist directory: {resolved}")
-                return LayoutConfig.load_from_yaml(resolved)
-            else:
-                logger.debug(f"No layout config found in playlist directory: {self.playlist_dir.resolve() / filename}")
+            for candidate in candidates:
+                preferred_path = self.playlist_dir / candidate
+                if preferred_path.exists():
+                    resolved = preferred_path.resolve()
+                    logger.info(f"Loading layout config from playlist directory: {resolved}")
+                    return LayoutConfig.load_from_yaml(resolved)
+            logger.debug(f"No layout config found in playlist directory: {self.playlist_dir.resolve()}")
         
         # Fall back to default config directory
-        file_path = self.config_dir / filename
-        resolved = file_path.resolve()
-        logger.info(f"Loading layout config from default directory: {resolved}")
-        return LayoutConfig.load_from_yaml(resolved)
+        for candidate in candidates:
+            file_path = self.config_dir / candidate
+            if file_path.exists():
+                resolved = file_path.resolve()
+                logger.info(f"Loading layout config from default directory: {resolved}")
+                return LayoutConfig.load_from_yaml(resolved)
+        
+        raise FileNotFoundError(
+            f"Layout config file not found. Searched for {candidates} in: "
+            f"{self.playlist_dir.resolve() if self.playlist_dir else '[no playlist dir]'}, "
+            f"{self.config_dir.resolve()}"
+        )
     
     def load_all(self) -> tuple[AppSettings, LayoutConfig]:
         """Load all configuration files."""

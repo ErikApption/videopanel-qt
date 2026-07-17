@@ -2,6 +2,8 @@
 
 A Qt-based video panel application built with PySide6.
 
+![Video Panel Preview](screenshot.png)
+
 ## Prerequisites
 
 - Python 3.12 or 3.13

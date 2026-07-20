@@ -2,7 +2,7 @@
 # Defines screen positions, entity displays, and rotation timing
 
 RotationTimerSeconds: 10
-ChromiumFlags: "--ozone-platform=wayland --enable-features=UseOzonePlatform,V4l2VideoDecoder --ignore-gpu-blocklist --enable-zero-copy --disable-gpu-memory-buffer-video-frames"
+ChromiumFlags: "--ozone-platform=wayland --enable-features=UseOzonePlatform,V4l2VideoDecoder --ignore-gpu-blocklist --enable-zero-copy --disable-gpu-memory-buffer-video-frames --use-angle=none --use-gl=egl --enable-gles2"
 SceneGraphBackend: "opengl"
 
 URLRotation:

@@ -1,21 +1,31 @@
 #!/bin/sh
 cd "$(dirname "$0")"
+
+# 1. Hardware Video Acceleration (Jellyfin FFmpeg + RKMPP)
 export FFMPEG=/usr/lib/jellyfin-ffmpeg
-export LD_LIBRARY_PATH=$FFMPEG/lib:$LD_LIBRARY_PATH
+export LD_LIBRARY_PATH=$FFMPEG/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
 export PATH=$FFMPEG:$PATH
+
 export QT_ENABLE_EXPERIMENTAL_CODECS=1
 export QT_FFMPEG_HW_ALLOW_PROFILE_MISMATCH=1
 export QT_MEDIA_BACKEND=ffmpeg
 export QT_FFMPEG_HW_ACCEL=rkmpp
 export QT_FFMPEG_AV1_DECODER=av1_rkmpp
-export LIBVA_DRIVER_NAME=rkmpp
-#export QT_FFMPEG_PATH=$FFMPEG/lib
-#export QT_MEDIA_BACKEND=gstreamer
 export QT_FFMPEG_ENCODING_HW_DEVICE_TYPES=rkmpp
 
-#so Qt knows to use ES
-export QT_XCB_GL_SUB_TARGET=gles2
-# or depending on your Qt version, this is highly recommended for Wayland/Mali:
-export QT_QTPA_PLATFORM=wayland
+# Note: LIBVA_DRIVER_NAME is removed because Rockchip handles VPU 
+# decoding via MPP/V4L2, not Intel's VA-API interface.
 
-poetry run start 
+# 2. Qt Platform & Hardware Rendering Strategy (libmali GLES)
+export QT_QPA_PLATFORM=wayland
+export QSG_RHI_BACKEND=opengl
+
+# Forces Chromium's Ozone engine auto-detection on modern builds (Chromium 130+)
+export ELECTRON_OZONE_PLATFORM_HINT=auto
+export CHROMIUM_OZONE_PLATFORM_HINT=auto
+
+# Optional: Add this if libmali stutters during heavy UI rendering
+export QSG_RENDER_LOOP=basic
+
+# 3. Launch Application
+exec poetry run start

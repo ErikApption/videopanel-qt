@@ -13,4 +13,9 @@ export LIBVA_DRIVER_NAME=rkmpp
 #export QT_MEDIA_BACKEND=gstreamer
 export QT_FFMPEG_ENCODING_HW_DEVICE_TYPES=rkmpp
 
+#so Qt knows to use ES
+export QT_XCB_GL_SUB_TARGET=gles2
+# or depending on your Qt version, this is highly recommended for Wayland/Mali:
+export QT_QTPA_PLATFORM=wayland
+
 poetry run start 

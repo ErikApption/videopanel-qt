@@ -2,7 +2,7 @@
 # Defines screen positions, entity displays, and rotation timing
 
 RotationTimerSeconds: 10
-ChromiumFlags: "--ignore-gpu-blocklist --enable-zero-copy --disable-gpu-memory-buffer-video-frames --use-gl=gles --use-gles=gles-egl"
+ChromiumFlags: "--ignore-gpu-blocklist --enable-zero-copy --disable-gpu-memory-buffer-video-frames --disable-vulkan --disable-gpu-compositing"
 SceneGraphBackend: "opengl"
 
 URLRotation:

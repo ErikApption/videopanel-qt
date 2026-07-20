@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtMultimedia
+import QtWebEngine
 import EntityManager 1.0
 import Main 1.0
 
@@ -504,6 +505,70 @@ Window {
                 mediaPlayer: mediaPlayer
                 // Use bridged property to avoid binding loop
                 browserLauncher: rootBrowserLauncher
+            }
+
+            // URL Rotation WebEngineView overlay
+            // Persistent profile preserves cookies/localStorage across sessions
+            WebEngineProfile {
+                id: urlRotationWebProfile
+                storageName: typeof urlRotationProfile !== "undefined" ? urlRotationProfile : "videopanel"
+                offTheRecord: false  // Persist data to disk
+                httpCacheType: WebEngineProfile.DiskHttpCache
+            }
+
+            // One persistent WebEngineView per URL item — pages stay loaded in memory
+            // and are shown/hidden by toggling visibility (no re-rendering on rotation)
+            Repeater {
+                id: urlWebViewRepeater
+                model: typeof urlRotationItems !== "undefined" ? urlRotationItems : []
+
+                WebEngineView {
+                    id: webViewDelegate
+                    anchors.fill: parent
+                    z: 3
+                    visible: typeof urlRotationManager !== "undefined"
+                             && urlRotationManager !== null
+                             && urlRotationManager.webViewVisible
+                             && urlRotationManager.currentUrl === modelData.url
+                    profile: urlRotationWebProfile
+                    url: modelData.url
+                    zoomFactor: modelData.zoomFactor || 1.0
+                    backgroundColor: "black"
+
+                    Component.onCompleted: {
+                        console.log("URL rotation: loaded persistent view for", modelData.url)
+                    }
+
+                    // Detect user interaction to pause rotation
+                    MouseArea {
+                        anchors.fill: parent
+                        propagateComposedEvents: true
+                        hoverEnabled: true
+                        acceptedButtons: Qt.AllButtons
+
+                        onPressed: function(mouse) {
+                            if (typeof urlRotationManager !== "undefined" && urlRotationManager !== null) {
+                                urlRotationManager.pauseRotation()
+                            }
+                            mouse.accepted = false
+                        }
+
+                        onPositionChanged: function(mouse) {
+                            if (typeof urlRotationManager !== "undefined" && urlRotationManager !== null
+                                && urlRotationManager.paused) {
+                                urlRotationManager.resetInactivityTimer()
+                            }
+                            mouse.accepted = false
+                        }
+
+                        onWheel: function(wheel) {
+                            if (typeof urlRotationManager !== "undefined" && urlRotationManager !== null) {
+                                urlRotationManager.pauseRotation()
+                            }
+                            wheel.accepted = false
+                        }
+                    }
+                }
             }
         }        
 

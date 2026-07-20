@@ -45,16 +45,39 @@ except Exception:
     # Ignore if not supported on this platform or permission denied
     pass
 
+# Early layout config read: extract Qt/Chromium env vars that must be set before Qt imports
+try:
+    import yaml as _yaml
+    from pathlib import Path as _Path
+    _layout_path = _Path("layout.yaml")
+    if _layout_path.exists():
+        with _layout_path.open("r", encoding="utf-8") as _f:
+            _layout_raw = _yaml.safe_load(_f) or {}
+        _chromium_flags = _layout_raw.get("ChromiumFlags")
+        if _chromium_flags:
+            os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = _chromium_flags
+        _sg_backend = _layout_raw.get("SceneGraphBackend")
+        if _sg_backend:
+            os.environ["QSG_RHI_BACKEND"] = _sg_backend
+        # If URLRotation is configured, disable Wayland dma-buf to prevent texture sharing failures
+        _url_rotation = _layout_raw.get("URLRotation")
+        if _url_rotation:
+            os.environ.setdefault("QT_WAYLAND_DISABLE_DMABUF", "1")
+except Exception:
+    pass
+
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtCore import QTimer, QUrl, QObject, Signal, QCoreApplication, QSocketNotifier, Property, Slot, QEventLoop
+from PySide6.QtWebEngineQuick import QtWebEngineQuick
 from videopanel_qt.config_models_pydantic import ConfigLoader
 from videopanel_qt.playlist_manager import PlaylistManager, VideoItem, HomeAssistantService
 from videopanel_qt.entity_manager import EntityManager, register_entity_types
 from videopanel_qt.screensaver_manager import ScreenSaverManager, SystemIdleMonitor
 from videopanel_qt.image_color_sampler import ImageColorSampler
 from videopanel_qt.browser_launcher import BrowserLauncher
+from videopanel_qt.url_rotation_manager import URLRotationManager
 
 
 def truncate_title(title: str, max_words: int = 10) -> str:
@@ -738,6 +761,16 @@ def main():
     loader = ConfigLoader(playlist_path=playlist_path)
     layout_config = loader.load_layout_config()
 
+    # ChromiumFlags and SceneGraphBackend are applied at module level (before Qt imports)
+    # Log them here for visibility
+    if layout_config and layout_config.chromium_flags:
+        logger.info(f"QtWebEngine chromium flags: {layout_config.chromium_flags}")
+    if layout_config and layout_config.scene_graph_backend:
+        logger.info(f"Qt scene graph backend: {layout_config.scene_graph_backend}")
+
+    # Initialize QtWebEngine before creating the application (required by Qt)
+    QtWebEngineQuick.initialize()
+
     app = QGuiApplication(sys.argv)
     
     # Create screen saver manager
@@ -945,6 +978,9 @@ def main():
         print("[Python] Window closing, cleaning up...")
         # Clean up screen saver inhibitions
         screen_saver_manager.cleanup()
+        # Stop URL rotation
+        if url_rotation_manager:
+            url_rotation_manager.stop()
         if media_player:
             media_player.stop()
         # Clean up playlist manager
@@ -991,6 +1027,39 @@ def main():
         
     else:
         print("[Python] Warning: MediaPlayer not found!")
+
+    # URL Rotation: cycle through URLRotation items using inline WebEngineView
+    url_rotation_manager = None
+    url_rotation_profile = "videopanel"
+    if layout_config and layout_config.url_rotation:
+        url_rotation_items = [item for item in layout_config.url_rotation]
+        url_rotation_profile = layout_config.url_rotation_profile or "videopanel"
+        if url_rotation_items:
+            url_rotation_manager = URLRotationManager(
+                items=url_rotation_items,
+                inactivity_seconds=layout_config.url_rotation_inactivity_seconds,
+            )
+            engine.rootContext().setContextProperty("urlRotationManager", url_rotation_manager)
+            engine.rootContext().setContextProperty("urlRotationProfile", url_rotation_profile)
+            # Expose URL items as a list of dicts for QML to create persistent WebEngineViews
+            url_items_for_qml = []
+            for item in url_rotation_items:
+                if item.url:
+                    url_items_for_qml.append({
+                        "url": item.url,
+                        "zoomFactor": item.zoom_factor if item.zoom_factor else 1.0,
+                    })
+            engine.rootContext().setContextProperty("urlRotationItems", url_items_for_qml)
+            url_rotation_manager.start()
+            logger.info(f"URL rotation started with {url_rotation_manager.item_count} items, profile='{url_rotation_profile}'")
+        else:
+            engine.rootContext().setContextProperty("urlRotationManager", None)
+            engine.rootContext().setContextProperty("urlRotationProfile", url_rotation_profile)
+            engine.rootContext().setContextProperty("urlRotationItems", [])
+    else:
+        engine.rootContext().setContextProperty("urlRotationManager", None)
+        engine.rootContext().setContextProperty("urlRotationProfile", "videopanel")
+        engine.rootContext().setContextProperty("urlRotationItems", [])
 
     # System idle monitor for browser minimize flow (DBus-based)
     idle_monitor = SystemIdleMonitor(inactivity_seconds)
@@ -1083,6 +1152,8 @@ def main():
     def signal_handler(signum, frame):
         print(f"[Python] Received signal {signum}, shutting down gracefully...")
         screen_saver_manager.cleanup()
+        if url_rotation_manager:
+            url_rotation_manager.stop()
         try:
             idle_monitor.stop()
         except Exception:

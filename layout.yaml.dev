@@ -1,0 +1,77 @@
+# Layout configuration for VideoPanel-Qt
+# Defines screen positions, entity displays, and rotation timing
+
+RotationTimerSeconds: 10
+ChromiumFlags: "--use-angle=gl-egl --ignore-gpu-blocklist --enable-features=VaapiVideoDecoder --disable-gpu-compositing --in-process-gpu"
+SceneGraphBackend: "opengl"
+
+URLRotation:
+  - URL: "https://www.windy.com/-Rain-thunder-rain?rain,45.430,-75.522,11"
+    DurationSeconds: 10
+    Preload: true
+    ZoomFactor: 1.5
+  - URL: "http://weather-opi.local:8080/ui/dashboard"
+    DurationSeconds: 10
+    Preload: true    
+    ZoomFactor: 1.5
+  - DurationSeconds: 20
+URLRotationInactivitySeconds: 30
+URLRotationProfile: "videopanel"
+
+Menu:
+  ZoomFactor: 2.5
+  Items:
+    - Name: "Home Assistant"
+      Icon: "\uf015"  # Font Awesome home icon
+      URL: "http://homeassistant.local:8123/dashboard-kitchen/0"
+    - Name: "Recipes"
+      Icon: "\uf2e7"  # Font Awesome utensils icon
+      URL: "http://homeserver.local:9925/g/home"      
+  InactivitySeconds: 30
+
+Layouts:
+  - Position: "BottomCenter"
+    Items:
+      - Entities:
+          - "sensor.min_temperature_24hrs"
+        Format: "{0}"
+      - Entities:
+          - "binary_sensor.garage_door_opening"
+      - Entities:
+          - "lock.front_door"
+      - Entities:
+          - "sensor.uv_level"
+
+  - Position: "TopRight"
+    Items:
+      - ItemProvider: "Time"
+
+  - Position: "BottomRight"
+    Items:
+      - Entities:
+          - "sensor.bedroom_bmp390_2"
+          - "sensor.pressure_trend"
+        Format: "{0:.1f} {0:unit} - {1}"
+      - Entities:
+          - "sensor.rain_barrel_valve_water_level"
+      - Entities:
+          - "sensor.hottub_hot_tub_temperature"
+        Format: "{0:.1f} {0:unit}"
+
+  - Position: "BottomLeft"
+    Items:
+      - ItemProvider: "Video"
+      - ItemProvider: "Playlist"
+      - Entities: ["sun.sun.attribute.next_setting"]
+        Format: "{0:hh:mm tt}"      
+
+  - Position: "TopLeft"
+    Items:
+      - Entities:
+          - "sensor.garden_temperature"
+        Format: "{0:.1f} {0:unit}"
+
+  - Position: "TopCenter"
+    Items:
+      - Entities: ["media_player.kitchen_mpd.attribute.media_title"]
+        Title: ""

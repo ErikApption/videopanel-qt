@@ -6,15 +6,15 @@ ChromiumFlags: "--use-angle=gl-egl --ignore-gpu-blocklist --enable-features=Vaap
 SceneGraphBackend: "opengl"
 
 URLRotation:
-  - URL: "https://www.windy.com/-Rain-thunder-rain?rain,45.430,-75.522,11"
-    DurationSeconds: 10
-    Preload: true
-    ZoomFactor: 1.5
-  - URL: "http://weather-opi.local:8080/ui/dashboard"
+  # - URL: "https://www.windy.com/-Rain-thunder-rain?rain,45.430,-75.522,11"
+  #   DurationSeconds: 10
+  #   Preload: true
+  #   ZoomFactor: 1.5
+  - URL: "http://homeassistant.local:8123/dashboard-birds2/panel?kiosk"
     DurationSeconds: 10
     Preload: true    
-    ZoomFactor: 1.5
-  - DurationSeconds: 20
+    ZoomFactor: 1.0
+  - DurationSeconds: 10
 URLRotationInactivitySeconds: 30
 URLRotationProfile: "videopanel"
 

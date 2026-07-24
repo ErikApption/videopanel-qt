@@ -26,6 +26,8 @@ Window {
     property bool barsVisible: true
     property point lastMousePos: Qt.point(0, 0)
     property real mouseMovementThreshold: 10
+    property bool mouseInitialized: false
+    property bool startupGracePeriod: true
 
     // Custom font loader for the main window
     property FontLoader montserratFont: FontLoader {
@@ -278,6 +280,17 @@ Window {
 
     // Inactivity tracking now handled by Python SystemIdleMonitor via DBus
     
+    // Startup grace period timer — keeps bars visible for a few seconds on launch
+    Timer {
+        id: startupGraceTimer
+        interval: 3000
+        running: true
+        repeat: false
+        onTriggered: {
+            mainWindow.startupGracePeriod = false
+        }
+    }
+
     // Mouse inactivity timer to restore bars
     Timer {
         id: mouseInactivityTimer
@@ -303,6 +316,13 @@ Window {
         onPositionChanged: function(mouse) {
             if (!mainWindow.isFullScreen) return
             
+            // Skip the first event to avoid hiding bars on startup
+            if (!mainWindow.mouseInitialized) {
+                mainWindow.mouseInitialized = true
+                mainWindow.lastMousePos = Qt.point(mouse.x, mouse.y)
+                return
+            }
+
             var dx = Math.abs(mouse.x - mainWindow.lastMousePos.x)
             var dy = Math.abs(mouse.y - mainWindow.lastMousePos.y)
             var movement = Math.sqrt(dx * dx + dy * dy)
@@ -369,8 +389,9 @@ Window {
                 color: Theme.topBarBackground
                 border.color: Theme.border
                 border.width: 1
-                opacity: mainWindow.barsVisible ? 1.0 : 0.0
-                
+                opacity: mainWindow.startupGracePeriod || (mainWindow.barsVisible && !(typeof urlRotationManager !== "undefined" && urlRotationManager !== null && urlRotationManager.webViewVisible)) ? 1.0 : 0.0
+                visible: opacity > 0
+
                 Behavior on opacity {
                     NumberAnimation { duration: 300; easing.type: Easing.InOutQuad }
                 }
@@ -439,8 +460,9 @@ Window {
                 color: Theme.bottomBarBackground
                 border.color: Theme.border
                 border.width: 1
-                opacity: mainWindow.barsVisible ? 1.0 : 0.0
-                
+                opacity: mainWindow.startupGracePeriod || (mainWindow.barsVisible && !(typeof urlRotationManager !== "undefined" && urlRotationManager !== null && urlRotationManager.webViewVisible)) ? 1.0 : 0.0
+                visible: opacity > 0
+
                 Behavior on opacity {
                     NumberAnimation { duration: 300; easing.type: Easing.InOutQuad }
                 }
@@ -514,6 +536,15 @@ Window {
                 storageName: typeof urlRotationProfile !== "undefined" ? urlRotationProfile : "videopanel"
                 offTheRecord: false  // Persist data to disk
                 httpCacheType: WebEngineProfile.DiskHttpCache
+
+                Component.onCompleted: {
+                    var script = WebEngine.script();
+                    script.injectionPoint = WebEngineScript.DocumentReady;
+                    script.worldId = WebEngineScript.MainWorld;
+                    script.name = "OverridePrimaryBackground";
+                    script.sourceUrl = Qt.resolvedUrl("transparent_background.js");
+                    urlRotationWebProfile.userScripts.insert(script);
+                }
             }
 
             // One persistent WebEngineView per URL item — pages stay loaded in memory
@@ -526,14 +557,19 @@ Window {
                     id: webViewDelegate
                     anchors.fill: parent
                     z: 3
-                    visible: typeof urlRotationManager !== "undefined"
+                    opacity: (typeof urlRotationManager !== "undefined"
                              && urlRotationManager !== null
                              && urlRotationManager.webViewVisible
-                             && urlRotationManager.currentUrl === modelData.url
+                             && urlRotationManager.currentUrl === modelData.url) ? 1.0 : 0.0
+                    visible: opacity > 0
                     profile: urlRotationWebProfile
                     url: modelData.url
                     zoomFactor: modelData.zoomFactor || 1.0
-                    backgroundColor: "black"
+                    backgroundColor: "transparent"
+
+                    Behavior on opacity {
+                        NumberAnimation { duration: 500; easing.type: Easing.InOutQuad }
+                    }
 
                     Component.onCompleted: {
                         console.log("URL rotation: loaded persistent view for", modelData.url)

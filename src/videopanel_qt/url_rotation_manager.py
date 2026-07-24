@@ -92,15 +92,23 @@ class URLRotationManager(QObject):
 
     @Slot()
     def start(self):
-        """Start the URL rotation cycle."""
+        """Start the URL rotation cycle.
+        
+        Begins with the first video-only item so the app starts showing
+        video + bars rather than immediately displaying a web page.
+        """
         if not self._items:
             logger.info("URLRotationManager: no items configured, not starting")
             return
         if self._running:
             return
         self._running = True
-        self._current_index = 0
-        logger.info(f"URLRotationManager: starting rotation with {len(self._items)} items")
+        # Find the first video-only item to start with video + bars visible
+        video_only_index = next(
+            (i for i, item in enumerate(self._items) if not item.url), 0
+        )
+        self._current_index = video_only_index
+        logger.info(f"URLRotationManager: starting rotation with {len(self._items)} items (starting at index {video_only_index})")
         self._activate_current()
 
     @Slot()

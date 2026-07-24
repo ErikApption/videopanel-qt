@@ -3,18 +3,8 @@ import QtQml
 import QtQuick
 
 QtObject {
-    // Custom font loader
-    property FontLoader fontAwesome: FontLoader {
-        source: Qt.resolvedUrl("../../../../fonts/Font-Awesome-6-Free-Solid-900.otf")
-        onStatusChanged: {
-            if (status === FontLoader.Ready) {
-                console.log("Font-Awesome font loaded successfully. Font name:", name)
-            } else if (status === FontLoader.Error) {
-                console.warn("Failed to load Font-Awesome font from:", source)
-            }
-        }
-    }
-    readonly property string family: fontAwesome.status === FontLoader.Ready ? fontAwesome.name : "sans-serif"
+    // Font Awesome icon font – loaded from Python via QFontDatabase.
+    readonly property string family: (typeof loadedIconFontFamily !== "undefined" && loadedIconFontFamily !== "") ? loadedIconFontFamily : "Font Awesome 6 Free"
 
     readonly property var iconMap: {
         "mdi:thermometer": "\uf2c9",    // fa-thermometer-half

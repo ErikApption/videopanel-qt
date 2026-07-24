@@ -31,37 +31,17 @@ QtObject {
     }
 
     // Custom font loader
-    property FontLoader montserratFont: FontLoader {
-        source: Qt.resolvedUrl("../../../../fonts/Montserrat-VariableFont_wght.ttf")
-        onStatusChanged: {
-            if (status === FontLoader.Ready) {
-                console.log("Montserrat font loaded successfully. Font name:", name)
-            } else if (status === FontLoader.Error) {
-                console.warn("Failed to load Montserrat font from:", source)
-            }
-        }
-    }
-
-    // Font Awesome icon font loader
-    property FontLoader fontAwesome: FontLoader {
-        source: Qt.resolvedUrl("../../../../fonts/Font-Awesome-6-Free-Solid-900.otf")
-        onStatusChanged: {
-            if (status === FontLoader.Ready) {
-                console.log("Font Awesome loaded successfully. Font name:", name)
-            } else if (status === FontLoader.Error) {
-                console.warn("Failed to load Font Awesome from:", source)
-            }
-        }
-    }
+    // Fonts are loaded from Python via QFontDatabase.addApplicationFont() for reliability.
+    // The family names are exposed as "loadedFontFamily" and "loadedIconFontFamily" context properties.
 
     // Fonts (shared across all themes)
-    property string family: montserratFont.status === FontLoader.Ready ? montserratFont.name : "Montserrat"
-    property string iconFamily: fontAwesome.status === FontLoader.Ready ? fontAwesome.name : "Font Awesome 6 Free"
+    property string family: (typeof loadedFontFamily !== "undefined" && loadedFontFamily !== "") ? loadedFontFamily : "League Spartan"
+    property string iconFamily: (typeof loadedIconFontFamily !== "undefined" && loadedIconFontFamily !== "") ? loadedIconFontFamily : "Font Awesome 6 Free"
     property int fontWeight: Font.Normal // 400 weight
     // Variable font axes for weight control
-    property var fontVariableAxes: {"wght": 400}
+    property var fontVariableAxes: {"wght": 300}
     property var fontVariableAxesBold: {"wght": 500}
-    property var fontVariableAxesLight: {"wght": 300}
+    property var fontVariableAxesLight: {"wght": 200}
     // Base sizes (at 1920x1080)
     property real baseTitleSize: 22
     property real baseValueSize: 32

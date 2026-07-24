@@ -66,7 +66,7 @@ try:
 except Exception:
     pass
 
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QGuiApplication, QFontDatabase
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtCore import QTimer, QUrl, QObject, Signal, QCoreApplication, QSocketNotifier, Property, Slot, QEventLoop
@@ -772,6 +772,40 @@ def main():
     QtWebEngineQuick.initialize()
 
     app = QGuiApplication(sys.argv)
+
+    # Load custom fonts from the fonts/ directory next to the project root
+    _fonts_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "fonts")
+    _font_file = os.path.join(_fonts_dir, "LeagueSpartan-VariableFont_wght.ttf")
+    #_font_file = os.path.join(_fonts_dir, "Montserrat-VariableFont_wght.ttf")    
+    _font_awesome_file = os.path.join(_fonts_dir, "Font-Awesome-6-Free-Solid-900.otf")
+    _loaded_font_family = ""
+    _loaded_icon_font_family = ""
+    if os.path.isfile(_font_file):
+        _font_id = QFontDatabase.addApplicationFont(_font_file)
+        if _font_id != -1:
+            _families = QFontDatabase.applicationFontFamilies(_font_id)
+            if _families:
+                _loaded_font_family = _families[0]
+                print(f"Loaded font family: {_loaded_font_family}")
+            else:
+                print(f"Warning: Font loaded but no families found: {_font_file}")
+        else:
+            print(f"Warning: Failed to load font: {_font_file}")
+    else:
+        print(f"Warning: Font file not found: {_font_file}")
+    if os.path.isfile(_font_awesome_file):
+        _fa_id = QFontDatabase.addApplicationFont(_font_awesome_file)
+        if _fa_id != -1:
+            _fa_families = QFontDatabase.applicationFontFamilies(_fa_id)
+            if _fa_families:
+                _loaded_icon_font_family = _fa_families[0]
+                print(f"Loaded icon font family: {_loaded_icon_font_family}")
+            else:
+                print(f"Warning: Icon font loaded but no families found: {_font_awesome_file}")
+        else:
+            print(f"Warning: Failed to load icon font: {_font_awesome_file}")
+    else:
+        print(f"Warning: Icon font file not found: {_font_awesome_file}")
     
     # Create screen saver manager
     screen_saver_manager = ScreenSaverManager(app)
@@ -897,6 +931,10 @@ def main():
 
     # Make video path available to QML
     engine.rootContext().setContextProperty("videoFilePath", QUrl.fromLocalFile(video_path).toString() if video_path else "")
+    
+    # Make loaded font family available to QML
+    engine.rootContext().setContextProperty("loadedFontFamily", _loaded_font_family)
+    engine.rootContext().setContextProperty("loadedIconFontFamily", _loaded_icon_font_family)
     
     # Make debug flag available to QML
     engine.rootContext().setContextProperty("debugMode", args.debug)

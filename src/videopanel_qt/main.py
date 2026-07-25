@@ -53,16 +53,8 @@ try:
     if _layout_path.exists():
         with _layout_path.open("r", encoding="utf-8") as _f:
             _layout_raw = _yaml.safe_load(_f) or {}
-        _chromium_flags = _layout_raw.get("ChromiumFlags")
-        if _chromium_flags:
-            os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = _chromium_flags
-        _sg_backend = _layout_raw.get("SceneGraphBackend")
-        if _sg_backend:
-            os.environ["QSG_RHI_BACKEND"] = _sg_backend
         # If URLRotation is configured, disable Wayland dma-buf to prevent texture sharing failures
         _url_rotation = _layout_raw.get("URLRotation")
-        if _url_rotation:
-            os.environ.setdefault("QT_WAYLAND_DISABLE_DMABUF", "1")
 except Exception:
     pass
 
@@ -760,13 +752,6 @@ def main():
     
     loader = ConfigLoader(playlist_path=playlist_path)
     layout_config = loader.load_layout_config()
-
-    # ChromiumFlags and SceneGraphBackend are applied at module level (before Qt imports)
-    # Log them here for visibility
-    if layout_config and layout_config.chromium_flags:
-        logger.info(f"QtWebEngine chromium flags: {layout_config.chromium_flags}")
-    if layout_config and layout_config.scene_graph_backend:
-        logger.info(f"Qt scene graph backend: {layout_config.scene_graph_backend}")
 
     # Initialize QtWebEngine before creating the application (required by Qt)
     QtWebEngineQuick.initialize()

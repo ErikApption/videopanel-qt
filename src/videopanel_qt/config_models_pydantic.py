@@ -151,7 +151,6 @@ class LayoutConfig(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
     
     rotation_timer_seconds: Optional[int] = Field(10, alias='RotationTimerSeconds', gt=0)
-    chromium_flags: Optional[str] = Field(None, alias='ChromiumFlags', description='Extra flags passed to the embedded QtWebEngine Chromium backend')
     scene_graph_backend: Optional[str] = Field(None, alias='SceneGraphBackend', description='Qt scene graph RHI backend: opengl, vulkan, metal, d3d11, or software')
     url_rotation: List[URLRotationItem] = Field(default_factory=list, alias='URLRotation')
     url_rotation_inactivity_seconds: int = Field(30, alias='URLRotationInactivitySeconds', gt=0, description='Seconds of inactivity before rotation auto-resumes after user interaction')

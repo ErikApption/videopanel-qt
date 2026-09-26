@@ -42,6 +42,7 @@ class URLRotationItem(BaseModel):
     url: Optional[str] = Field(None, alias='URL')
     preload: bool = Field(False, alias='Preload', description='Load the URL in background before displaying')
     zoom_factor: Optional[float] = Field(None, alias='ZoomFactor', gt=0, description='Zoom level for the web page (e.g. 1.5 for 150%)')
+    refresh_seconds: Optional[int] = Field(None, alias='RefreshSeconds', gt=0, description='Reload the web page at this interval (in seconds) to keep content fresh; omit to disable')
 
     @field_validator('url')
     @classmethod

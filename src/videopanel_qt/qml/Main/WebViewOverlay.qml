@@ -51,6 +51,20 @@ Item {
                 console.log("URL rotation: loaded persistent view for", modelData.url)
             }
 
+            // Periodically reload the page to keep dashboards/content fresh.
+            // Disabled when RefreshSeconds is unset or <= 0.
+            Timer {
+                id: refreshTimer
+                interval: (modelData.refreshSeconds || 0) * 1000
+                running: interval > 0
+                repeat: true
+                triggeredOnStart: false
+                onTriggered: {
+                    console.log("URL rotation: refreshing", modelData.url)
+                    webViewDelegate.reload()
+                }
+            }
+
             // Detect user interaction to pause rotation
             MouseArea {
                 anchors.fill: parent

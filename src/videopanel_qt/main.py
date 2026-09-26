@@ -8,6 +8,7 @@ import time
 import yaml
 import typing
 from pathlib import Path
+from PySide6.QtCore import Qt
 
 
 # Set Qt plugin paths BEFORE importing Qt modules
@@ -757,11 +758,12 @@ def main():
     QtWebEngineQuick.initialize()
 
     app = QGuiApplication(sys.argv)
+    app.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts, True)
 
     # Load custom fonts from the fonts/ directory next to the project root
     _fonts_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "fonts")
-    _font_file = os.path.join(_fonts_dir, "LeagueSpartan-VariableFont_wght.ttf")
-    #_font_file = os.path.join(_fonts_dir, "Montserrat-VariableFont_wght.ttf")    
+    #_font_file = os.path.join(_fonts_dir, "LeagueSpartan-VariableFont_wght.ttf")
+    _font_file = os.path.join(_fonts_dir, "Montserrat-VariableFont_wght.ttf")    
     _font_awesome_file = os.path.join(_fonts_dir, "Font-Awesome-6-Free-Solid-900.otf")
     _loaded_font_family = ""
     _loaded_icon_font_family = ""

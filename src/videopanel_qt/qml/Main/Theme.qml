@@ -39,9 +39,9 @@ QtObject {
     property string iconFamily: (typeof loadedIconFontFamily !== "undefined" && loadedIconFontFamily !== "") ? loadedIconFontFamily : "Font Awesome 6 Free"
     property int fontWeight: Font.Normal // 400 weight
     // Variable font axes for weight control
-    property var fontVariableAxes: {"wght": 300}
-    property var fontVariableAxesBold: {"wght": 500}
-    property var fontVariableAxesLight: {"wght": 200}
+    property var fontVariableAxes: {"wght": 200}
+    property var fontVariableAxesBold: {"wght": 400}
+    property var fontVariableAxesLight: {"wght": 150}
     // Base sizes (at 1920x1080)
     property real baseTitleSize: 22
     property real baseValueSize: 32

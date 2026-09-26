@@ -10,10 +10,12 @@ URLRotation:
     DurationSeconds: 10
     Preload: true
     ZoomFactor: 1.5
+    RefreshSeconds: 300  # Reload this page every 5 minutes to keep it fresh
   - URL: "http://weather-opi.local:8080/ui/dashboard"
     DurationSeconds: 10
     Preload: true    
     ZoomFactor: 1.5
+    RefreshSeconds: 60   # Reload dashboard every minute
   - DurationSeconds: 20
 URLRotationInactivitySeconds: 30
 URLRotationProfile: "videopanel"

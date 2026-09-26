@@ -1073,6 +1073,7 @@ def main():
                     url_items_for_qml.append({
                         "url": item.url,
                         "zoomFactor": item.zoom_factor if item.zoom_factor else 1.0,
+                        "refreshSeconds": item.refresh_seconds if item.refresh_seconds else 0,
                     })
             engine.rootContext().setContextProperty("urlRotationItems", url_items_for_qml)
             url_rotation_manager.start()

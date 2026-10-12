@@ -40,6 +40,9 @@ class URLRotationItem(BaseModel):
     
     duration_seconds: int = Field(..., alias='DurationSeconds', gt=0)
     url: Optional[str] = Field(None, alias='URL')
+    preload: bool = Field(False, alias='Preload', description='Load the URL in background before displaying')
+    zoom_factor: Optional[float] = Field(None, alias='ZoomFactor', gt=0, description='Zoom level for the web page (e.g. 1.5 for 150%)')
+    refresh_seconds: Optional[int] = Field(None, alias='RefreshSeconds', gt=0, description='Reload the web page at this interval (in seconds) to keep content fresh; omit to disable')
 
     @field_validator('url')
     @classmethod
@@ -149,7 +152,10 @@ class LayoutConfig(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
     
     rotation_timer_seconds: Optional[int] = Field(10, alias='RotationTimerSeconds', gt=0)
+    scene_graph_backend: Optional[str] = Field(None, alias='SceneGraphBackend', description='Qt scene graph RHI backend: opengl, vulkan, metal, d3d11, or software')
     url_rotation: List[URLRotationItem] = Field(default_factory=list, alias='URLRotation')
+    url_rotation_inactivity_seconds: int = Field(30, alias='URLRotationInactivitySeconds', gt=0, description='Seconds of inactivity before rotation auto-resumes after user interaction')
+    url_rotation_profile: str = Field("videopanel", alias='URLRotationProfile', description='WebEngine storage profile name for persistent sessions')
     layouts: List[Layout] = Field(..., alias='Layouts')
     menu: Optional[MenuConfig] = Field(None, alias='Menu')
 

@@ -115,6 +115,13 @@ The application automatically detects music playback and provides enhanced forma
 
 See [PLAYLIST_MANAGER_README.md](PLAYLIST_MANAGER_README.md) for details.
 
+## Configuration
+
+Note
+
+> If you experience a blank screen or immediate crashes inside the WebView, it is often due to Chromium's strict sandbox colliding with specific kernel/glibc configurations on ARM Linux distributions. If this happens, append --no-sandbox to your ChromiumFlags string to isolate the issue.
+
+
 ## Development
 
 ### Installing Development Dependencies

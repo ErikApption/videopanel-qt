@@ -7,5 +7,10 @@ HomeAssistantImageEntity 1.0 HomeAssistantImageEntity.qml
 HomeAssistantMediaEntity 1.0 HomeAssistantMediaEntity.qml
 SlotItem 1.0 SlotItem.qml
 CenterButtons 1.0 CenterButtons.qml
+KeyboardShortcuts 1.0 KeyboardShortcuts.qml
+TopOverlayBar 1.0 TopOverlayBar.qml
+BottomOverlayBar 1.0 BottomOverlayBar.qml
+WebViewOverlay 1.0 WebViewOverlay.qml
+DebugOverlay 1.0 DebugOverlay.qml
 singleton IconMap 1.0 IconMap.qml
 singleton Theme 1.0 Theme.qml

@@ -9,3 +9,4 @@ deployment/*.deb
 deployment/*.rpm
 deployment/*.zip
 deployment/*.tar.gz
+layout.yaml

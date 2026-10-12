@@ -2,11 +2,22 @@
 # Defines screen positions, entity displays, and rotation timing
 
 RotationTimerSeconds: 10
+ChromiumFlags: "--use-angle=gl-egl --ignore-gpu-blocklist --enable-features=VaapiVideoDecoder --disable-gpu-compositing --in-process-gpu"
+SceneGraphBackend: "opengl"
 
-# URLRotation:
-#   - URL: "https://www.windy.com/-Rain-thunder-rain?rain,45.430,-75.522,11"
-#     DurationSeconds: 10
-#   - DurationSeconds: 20
+URLRotation:
+  # - URL: "https://www.windy.com/-Rain-thunder-rain?rain,45.430,-75.522,11"
+  #   DurationSeconds: 10
+  #   Preload: true
+  #   ZoomFactor: 1.5
+  - URL: "http://homeassistant.local:8123/dashboard-birds2/panel?kiosk"
+    DurationSeconds: 10
+    Preload: true    
+    ZoomFactor: 1.0
+    # RefreshSeconds: 300  # Optional: reload this page every N seconds to keep content fresh (omit to disable)
+  - DurationSeconds: 10
+URLRotationInactivitySeconds: 30
+URLRotationProfile: "videopanel"
 
 Menu:
   ZoomFactor: 2.5

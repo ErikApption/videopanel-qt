@@ -20,15 +20,15 @@ export QT_MEDIA_BACKEND=ffmpeg
 # decoding via MPP/V4L2, not Intel's VA-API interface.
 
 # 2. Qt Platform & Hardware Rendering Strategy (libmali GLES)
-export QT_QPA_PLATFORM=wayland
-export QSG_RHI_BACKEND=opengl
+#export QT_QPA_PLATFORM=wayland
+#export QSG_RHI_BACKEND=opengl
 
 # Forces Chromium's Ozone engine auto-detection on modern builds (Chromium 130+)
-export ELECTRON_OZONE_PLATFORM_HINT=auto
-export CHROMIUM_OZONE_PLATFORM_HINT=auto
-export EGL_PLATFORM=x11
+#export ELECTRON_OZONE_PLATFORM_HINT=auto
+#export CHROMIUM_OZONE_PLATFORM_HINT=auto
+#export EGL_PLATFORM=x11
 
-export QTWEBENGINE_CHROMIUM_FLAGS="--ignore-gpu-blocklist --enable-zero-copy --disable-gpu-memory-buffer-video-frames --disable-vulkan --disable-gpu-compositing"
+#export QTWEBENGINE_CHROMIUM_FLAGS="--ignore-gpu-blocklist --enable-zero-copy --disable-gpu-memory-buffer-video-frames --disable-vulkan --disable-gpu-compositing"
 export QT_LOGGING_RULES="qt.webenginecontext.debug=true"
 
 

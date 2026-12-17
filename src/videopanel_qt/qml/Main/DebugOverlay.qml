@@ -1,5 +1,5 @@
 import QtQuick
-import QtMultimedia
+import MPVMediaPlayer 1.0
 import Main 1.0
 
 Item {

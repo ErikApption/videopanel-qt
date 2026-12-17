@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtMultimedia
+import MPVMediaPlayer 1.0
 import QtQuick.Window
 
 Row {
@@ -89,7 +89,7 @@ Row {
                     if (item && item.url && item.url !== "" && centerButtonsContainer.browserLauncher) {
                         console.log("Opening browser to:", item.url)
                         // Track playback state
-                        if (centerButtonsContainer.mediaPlayer && centerButtonsContainer.mediaPlayer.playbackState === MediaPlayer.PlayingState) {
+                        if (centerButtonsContainer.mediaPlayer && centerButtonsContainer.mediaPlayer.playbackState === MPVMediaPlayer.PlayingState) {
                             centerButtonsContainer.mainWindow.pausedPlaybackState = "playing"
                             centerButtonsContainer.mediaPlayer.pause()
                         } else {

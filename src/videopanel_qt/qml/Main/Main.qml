@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtMultimedia
+import MPVMediaPlayer 1.0
 import EntityManager 1.0
 import Main 1.0
 
@@ -105,7 +105,7 @@ Window {
     Timer {
         id: timeUpdateTimer
         interval: 1000  // Update every second
-        running: mediaPlayer.playbackState === MediaPlayer.PlayingState
+        running: mediaPlayer.playbackState === MPVMediaPlayer.PlayingState
         repeat: true
         onTriggered: {}
     }
@@ -202,28 +202,21 @@ Window {
         }
     }
 
-    MediaPlayer {
-        id: mediaPlayer
-        objectName: "mediaPlayer"
-        source: currentVideo
-        videoOutput: videoOutput
-        audioOutput: AudioOutput {
-            id: audioOutput
-            muted: true
-        }
-    }
 
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 0
 
         // Video player area
-        VideoOutput {
-            id: videoOutput
+        MPVMediaPlayer {
+            id: mediaPlayer
+            objectName: "mediaPlayer"
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 300
-            fillMode: VideoOutput.PreserveAspectCrop
+            clip: true
+            source: currentVideo
+            muted: true
 
             // Top overlay bar
             TopOverlayBar {
@@ -266,11 +259,11 @@ Window {
 
             function getStatusText() {
                 switch (mediaPlayer.playbackState) {
-                case MediaPlayer.PlayingState:
+                case MPVMediaPlayer.PlayingState:
                     return "Playing";
-                case MediaPlayer.PausedState:
+                case MPVMediaPlayer.PausedState:
                     return "Paused";
-                case MediaPlayer.StoppedState:
+                case MPVMediaPlayer.StoppedState:
                     return "Stopped";
                 default:
                     return "Unknown";

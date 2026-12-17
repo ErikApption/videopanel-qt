@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
-import QtMultimedia
+import MPVMediaPlayer 1.0
 import Main 1.0
 
 Rectangle {

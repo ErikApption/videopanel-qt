@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtMultimedia
+import MPVMediaPlayer 1.0
 import QtQml
 import Main 1.0
 
@@ -12,7 +12,7 @@ Item {
     property bool debug: false
     property string position: "top"   // "top" or "bottom"
     property int slotIndex: 0
-    property MediaPlayer mediaPlayer
+    property var mediaPlayer
     // Vertical margins as a ratio of the parent height to achieve ~90% fill
     property real verticalMarginRatio: 0.05
     

@@ -1,11 +1,11 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtMultimedia
+import MPVMediaPlayer 1.0
 import Main 1.0
 
 ColumnLayout {
-    property MediaPlayer mediaPlayer
+    property var mediaPlayer
     // Horizontal text alignment: "left" | "center" | "right"
     property string alignment: "left"
     
@@ -133,7 +133,7 @@ ColumnLayout {
 
     function getPlaybackStatusText(playbackState, currentTitle) {
         switch (playbackState) {
-        case MediaPlayer.PlayingState:
+        case MPVMediaPlayer.PlayingState:
             // Show play symbol with current video title
             var title = "";
             if (currentTitle !== "") {
@@ -144,9 +144,9 @@ ColumnLayout {
                 title = source.substring(source.lastIndexOf('/') + 1);
             }
             return "▶ " + title;
-        case MediaPlayer.PausedState:
+        case MPVMediaPlayer.PausedState:
             return "⏸ Paused";
-        case MediaPlayer.StoppedState:
+        case MPVMediaPlayer.StoppedState:
             return "⏹ Stopped";
         default:
             return "⏹ Ready";

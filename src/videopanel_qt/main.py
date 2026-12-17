@@ -61,7 +61,7 @@ except Exception:
 
 from PySide6.QtGui import QGuiApplication, QFontDatabase
 from PySide6.QtQml import QQmlApplicationEngine
-from PySide6.QtMultimedia import QMediaPlayer
+from videopanel_qt.mpv_media_player import MPVMediaPlayer, configure_graphics_api
 from PySide6.QtCore import QTimer, QUrl, QObject, Signal, QCoreApplication, QSocketNotifier, Property, Slot, QEventLoop
 from PySide6.QtWebEngineQuick import QtWebEngineQuick
 from videopanel_qt.config_models_pydantic import ConfigLoader
@@ -248,7 +248,7 @@ class MediaEventHandler(QObject):
             
             # IMPORTANT: Properly stop and reset media player before loading new source
             # This prevents decoder state corruption when transitioning between videos
-            if self.media_player.playbackState() != QMediaPlayer.PlaybackState.StoppedState:
+            if self.media_player.playbackState != MPVMediaPlayer.PlaybackState.StoppedState:
                 self.media_player.stop()
                 if self.debug_mode:
                     print(f"[DEBUG] Stopped previous video before loading new source")
@@ -512,17 +512,17 @@ class MediaEventHandler(QObject):
         self._cancel_progress_watchdog()
 
         # Handle different error types with appropriate actions
-        if error == QMediaPlayer.Error.ResourceError:
+        if error == MPVMediaPlayer.Error.ResourceError:
             self.logger.error("[Python] Resource error: Media file missing or inaccessible")
             self._handle_invalid_media(fatal=False)
-        elif error == QMediaPlayer.Error.FormatError:
+        elif error == MPVMediaPlayer.Error.FormatError:
             self.logger.error("[Python] Format error: Media format not supported or file corrupted")
             # Unsupported codec/format is a fatal condition for this item; skip immediately, no retries
             self._handle_invalid_media(fatal=True)
-        elif error == QMediaPlayer.Error.NetworkError:
+        elif error == MPVMediaPlayer.Error.NetworkError:
             self.logger.error("[Python] Network error: Problem with network connection")
             self._handle_invalid_media(fatal=False)
-        elif error == QMediaPlayer.Error.AccessDeniedError:
+        elif error == MPVMediaPlayer.Error.AccessDeniedError:
             self.logger.error("[Python] Access denied: Permission error accessing the media")
             # Access denied won't recover by retrying
             self._handle_invalid_media(fatal=True)
@@ -581,7 +581,7 @@ class MediaEventHandler(QObject):
         if self.progress_watchdog_timer.isActive():
             self.progress_watchdog_timer.stop()
         try:
-            self._position_at_load = int(self.media_player.position())
+            self._position_at_load = int(self.media_player.position)
         except Exception:
             self._position_at_load = -1
         self._position_progress_seen = False
@@ -620,9 +620,9 @@ class MediaEventHandler(QObject):
         """Optional hook: debug log playback state transitions."""
         if self.debug_mode:
             try:
-                state_name = {QMediaPlayer.PlaybackState.PlayingState: 'Playing',
-                              QMediaPlayer.PlaybackState.PausedState: 'Paused',
-                              QMediaPlayer.PlaybackState.StoppedState: 'Stopped'}.get(state, str(state))
+                state_name = {MPVMediaPlayer.PlaybackState.PlayingState: 'Playing',
+                              MPVMediaPlayer.PlaybackState.PausedState: 'Paused',
+                              MPVMediaPlayer.PlaybackState.StoppedState: 'Stopped'}.get(state, str(state))
                 print(f"[DEBUG] Playback state changed: {state_name}")
             except Exception:
                 pass
@@ -644,21 +644,21 @@ class MediaEventHandler(QObject):
     def on_media_status_changed(self, status):
         """Handle media status changes"""
         status_names = {
-            QMediaPlayer.MediaStatus.NoMedia: "NoMedia",
-            QMediaPlayer.MediaStatus.LoadingMedia: "LoadingMedia", 
-            QMediaPlayer.MediaStatus.LoadedMedia: "LoadedMedia",
-            QMediaPlayer.MediaStatus.StalledMedia: "StalledMedia",
-            QMediaPlayer.MediaStatus.BufferingMedia: "BufferingMedia",
-            QMediaPlayer.MediaStatus.BufferedMedia: "BufferedMedia",
-            QMediaPlayer.MediaStatus.EndOfMedia: "EndOfMedia",
-            QMediaPlayer.MediaStatus.InvalidMedia: "InvalidMedia"
+            MPVMediaPlayer.MediaStatus.NoMedia: "NoMedia",
+            MPVMediaPlayer.MediaStatus.LoadingMedia: "LoadingMedia", 
+            MPVMediaPlayer.MediaStatus.LoadedMedia: "LoadedMedia",
+            MPVMediaPlayer.MediaStatus.StalledMedia: "StalledMedia",
+            MPVMediaPlayer.MediaStatus.BufferingMedia: "BufferingMedia",
+            MPVMediaPlayer.MediaStatus.BufferedMedia: "BufferedMedia",
+            MPVMediaPlayer.MediaStatus.EndOfMedia: "EndOfMedia",
+            MPVMediaPlayer.MediaStatus.InvalidMedia: "InvalidMedia"
         }
         
         status_name = status_names.get(status, f"Unknown({status})")
         self.logger.debug(f"[Python] Media status changed: {status_name}")
         
         # You can add custom logic for different statuses
-        if status == QMediaPlayer.MediaStatus.LoadedMedia:
+        if status == MPVMediaPlayer.MediaStatus.LoadedMedia:
             self.logger.info("[Python] Media loaded successfully and ready to play")
             # Stop the timeout timer since media loaded successfully
             if self.load_timeout_timer and self.load_timeout_timer.isActive():
@@ -690,25 +690,25 @@ class MediaEventHandler(QObject):
             self._load_in_progress = False
             # If user queued another index while we were loading, start it now
             QTimer.singleShot(0, self._load_pending_if_any)
-        elif status == QMediaPlayer.MediaStatus.LoadingMedia:
+        elif status == MPVMediaPlayer.MediaStatus.LoadingMedia:
             # Start timeout timer when media begins loading (5 second timeout)
             if self.load_timeout_timer:
                 self.load_timeout_timer.start(5000)
                 self.logger.debug("[Python] Started load timeout timer (5s)")
             # Ensure watchdog is running during load
             self._start_progress_watchdog()
-        elif status == QMediaPlayer.MediaStatus.InvalidMedia:
+        elif status == MPVMediaPlayer.MediaStatus.InvalidMedia:
             self.logger.warning("[Python] Invalid media detected - file format unsupported or corrupted")
             # Treat as fatal: skip immediately to keep UI and playback in sync
             self._cancel_progress_watchdog()
             self._handle_invalid_media(fatal=True)
-        elif status == QMediaPlayer.MediaStatus.StalledMedia:
+        elif status == MPVMediaPlayer.MediaStatus.StalledMedia:
             self.logger.warning("[Python] Media playback stalled - possible corruption or incomplete file")
             # Give it a moment to recover before taking action
             if self.load_timeout_timer and not self.load_timeout_timer.isActive():
                 self.load_timeout_timer.start(3000)
                 self.logger.debug("[Python] Started stall recovery timer (3s)")
-        elif status == QMediaPlayer.MediaStatus.EndOfMedia:
+        elif status == MPVMediaPlayer.MediaStatus.EndOfMedia:
             self.logger.info("[Python] Playback finished - media reached the end")
             # Move to next video in playlist
             if self.current_playlist_items:
@@ -757,6 +757,8 @@ def main():
     # Initialize QtWebEngine before creating the application (required by Qt)
     QtWebEngineQuick.initialize()
 
+    # mpv renders through OpenGL, so the scene graph must use the OpenGL backend
+    configure_graphics_api()
     app = QGuiApplication(sys.argv)
     app.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts, True)
 
@@ -1007,7 +1009,7 @@ def main():
         if url_rotation_manager:
             url_rotation_manager.stop()
         if media_player:
-            media_player.stop()
+            media_player.shutdown()
         # Clean up playlist manager
         if playlist_manager:
             playlist_manager.cleanup()
@@ -1026,7 +1028,7 @@ def main():
         # Prevent screen saver when starting in fullscreen
         screen_saver_manager.prevent_screen_saver(True)
     
-    media_player = root_object.findChild(QMediaPlayer, "mediaPlayer")
+    media_player = root_object.findChild(MPVMediaPlayer, "mediaPlayer")
     
     if media_player:
         print("[Python] Found MediaPlayer, connecting event handlers...")
@@ -1226,7 +1228,7 @@ def main():
     # Stop media player if it exists and is valid
     try:
         if media_player is not None:
-            media_player.stop()
+            media_player.shutdown()
             print("[Python] Media player stopped.")
     except RuntimeError:
         # Object may already be deleted

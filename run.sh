@@ -4,8 +4,6 @@ cd "$(dirname "$0")"
 # 1. Hardware Video Acceleration (Jellyfin FFmpeg + RKMPP)
 export FFMPEG=/usr/lib/jellyfin-ffmpeg
 export LD_LIBRARY_PATH=$FFMPEG/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
-# shim for decoder selection
-export LD_PRELOAD=/tmp/rkmpp_shim.so${LD_PRELOAD:+:$LD_PRELOAD}
 
 export PATH=$FFMPEG:$PATH
 

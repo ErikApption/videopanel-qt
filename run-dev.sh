@@ -2,16 +2,21 @@
 cd "$(dirname "$0")"
 
 # 1. Hardware Video Acceleration (Jellyfin FFmpeg + RKMPP)
-export FFMPEG=/usr/lib/jellyfin-ffmpeg
-export LD_LIBRARY_PATH=$FFMPEG/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
-export PATH=$FFMPEG:$PATH
+# export FFMPEG=/usr/lib/jellyfin-ffmpeg
+# export LD_LIBRARY_PATH=$FFMPEG/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+# export PATH=$FFMPEG:$PATH
 
 export QT_ENABLE_EXPERIMENTAL_CODECS=1
 export QT_FFMPEG_HW_ALLOW_PROFILE_MISMATCH=1
 export QT_MEDIA_BACKEND=ffmpeg
-export QT_FFMPEG_HW_ACCEL=rkmpp
-export QT_FFMPEG_AV1_DECODER=av1_rkmpp
-export QT_FFMPEG_ENCODING_HW_DEVICE_TYPES=rkmpp
+
+export LIBVA_DRIVER_NAME=rockchip
+export LIBVA_DRIVERS_PATH=/usr/lib/aarch64-linux-gnu/dri
+
+
+export QT_ENABLE_EXPERIMENTAL_CODECS=1
+export QT_FFMPEG_HW_ALLOW_PROFILE_MISMATCH=1
+export QT_MEDIA_BACKEND=ffmpeg
 
 # Note: LIBVA_DRIVER_NAME is removed because Rockchip handles VPU 
 # decoding via MPP/V4L2, not Intel's VA-API interface.

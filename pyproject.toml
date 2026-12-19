@@ -18,8 +18,8 @@ package = "videopanel_qt.deploy_runner:main"
 
 [tool.poetry.dependencies]
 python = ">=3.12,<3.15"
-pyside6 = "6.11.1"
-#pyside6-webengine = "~6.11.0"
+pyside6 = "6.12.1"
+#PySide6-Addons = "6.12.1"
 pyyaml = "^6.0"
 pydantic = "^2.0"
 websockets = ">=12,<14"

@@ -13,20 +13,9 @@ export QT_MEDIA_BACKEND=ffmpeg
 
 export LIBVA_DRIVER_NAME=rockchip
 export LIBVA_DRIVERS_PATH=/usr/lib/aarch64-linux-gnu/dri
-
-# Note: LIBVA_DRIVER_NAME is removed because Rockchip handles VPU 
-# decoding via MPP/V4L2, not Intel's VA-API interface.
-
-# 2. Qt Platform & Hardware Rendering Strategy (libmali GLES)
-#export QT_QPA_PLATFORM=wayland
-#export QSG_RHI_BACKEND=opengl
-
-# Forces Chromium's Ozone engine auto-detection on modern builds (Chromium 130+)
-#export ELECTRON_OZONE_PLATFORM_HINT=auto
-#export CHROMIUM_OZONE_PLATFORM_HINT=auto
-#export EGL_PLATFORM=x11
-
-#export QTWEBENGINE_CHROMIUM_FLAGS="--ignore-gpu-blocklist --enable-zero-copy --disable-gpu-memory-buffer-video-frames --disable-vulkan --disable-gpu-compositing"
+export RK_VAAPI_LOG=/tmp/rk-vaapi.log
+# whether the client hands over High 10 pic_init_qp with the bit-depth offset added (KI-17)
+export RKVA_H264_INITQP=ffmpeg
 export QT_LOGGING_RULES="qt.webenginecontext.debug=true"
 
 

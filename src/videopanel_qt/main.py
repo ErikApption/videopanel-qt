@@ -63,7 +63,7 @@ from PySide6.QtGui import QGuiApplication, QFontDatabase
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtCore import QTimer, QUrl, QObject, Signal, QCoreApplication, QSocketNotifier, Property, Slot, QEventLoop
-from PySide6.QtWebEngine import QtWebEngine
+from PySide6.QtWebEngineQuick import QtWebEngineQuick
 from videopanel_qt.config_models_pydantic import ConfigLoader
 from videopanel_qt.playlist_manager import PlaylistManager, VideoItem, HomeAssistantService
 from videopanel_qt.entity_manager import EntityManager, register_entity_types
@@ -754,8 +754,8 @@ def main():
     loader = ConfigLoader(playlist_path=playlist_path)
     layout_config = loader.load_layout_config()
 
-    # Initialize QtWebEngine before creating the application (required by Qt)
-    QtWebEngine.initialize()
+    # Initialize QtWebEngineQuick before creating the application (required by Qt)
+    QtWebEngineQuick.initialize()
 
     app = QGuiApplication(sys.argv)
     app.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts, True)

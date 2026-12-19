@@ -1063,15 +1063,17 @@ def main():
             url_rotation_manager = URLRotationManager(
                 items=url_rotation_items,
                 inactivity_seconds=layout_config.url_rotation_inactivity_seconds,
+                home_assistant_url=ha_host,
             )
             engine.rootContext().setContextProperty("urlRotationManager", url_rotation_manager)
             engine.rootContext().setContextProperty("urlRotationProfile", url_rotation_profile)
             # Expose URL items as a list of dicts for QML to create persistent WebEngineViews
             url_items_for_qml = []
-            for item in url_rotation_items:
+            for item in url_rotation_manager.items:
                 if item.url:
                     url_items_for_qml.append({
                         "url": item.url,
+                        "homeAssistant": bool(item.home_assistant),
                         "zoomFactor": item.zoom_factor if item.zoom_factor else 1.0,
                         "refreshSeconds": item.refresh_seconds if item.refresh_seconds else 0,
                     })

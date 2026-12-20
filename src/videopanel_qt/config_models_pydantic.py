@@ -5,7 +5,7 @@ from typing import List, Optional, Union
 from pathlib import Path
 import yaml
 import logging
-from pydantic import BaseModel, Field, field_validator, ConfigDict
+from pydantic import BaseModel, Field, field_validator, model_validator, ConfigDict
 
 
 logger = logging.getLogger(__name__)
@@ -40,6 +40,12 @@ class URLRotationItem(BaseModel):
     
     duration_seconds: int = Field(..., alias='DurationSeconds', gt=0)
     url: Optional[str] = Field(None, alias='URL')
+    home_assistant: Optional[str] = Field(
+        None,
+        alias='HomeAssistant',
+        description="Path on the configured Home Assistant instance (e.g. '/dashboard-birds2/panel?kiosk'). "
+                    "Mutually exclusive with URL. The transparent-background script is injected for these pages.",
+    )
     preload: bool = Field(False, alias='Preload', description='Load the URL in background before displaying')
     zoom_factor: Optional[float] = Field(None, alias='ZoomFactor', gt=0, description='Zoom level for the web page (e.g. 1.5 for 150%)')
     refresh_seconds: Optional[int] = Field(None, alias='RefreshSeconds', gt=0, description='Reload the web page at this interval (in seconds) to keep content fresh; omit to disable')
@@ -51,6 +57,20 @@ class URLRotationItem(BaseModel):
         if v is not None and not v.startswith(('http://', 'https://')):
             raise ValueError('URL must be a valid HTTP/HTTPS URL')
         return v
+
+    @field_validator('home_assistant')
+    @classmethod
+    def validate_home_assistant(cls, v: Optional[str]) -> Optional[str]:
+        """HomeAssistant is a path relative to the instance URL."""
+        if v is not None and not v.startswith('/'):
+            raise ValueError("HomeAssistant must be a path starting with '/'")
+        return v
+
+    @model_validator(mode='after')
+    def validate_url_or_home_assistant(self) -> 'URLRotationItem':
+        if self.url and self.home_assistant:
+            raise ValueError("Specify either URL or HomeAssistant, not both")
+        return self
 
 
 class MenuItem(BaseModel):

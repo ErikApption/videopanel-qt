@@ -12,15 +12,6 @@ Item {
         storageName: typeof urlRotationProfile !== "undefined" ? urlRotationProfile : "videopanel"
         offTheRecord: false  // Persist data to disk
         httpCacheType: WebEngineProfile.DiskHttpCache
-
-        Component.onCompleted: {
-            var script = WebEngine.script();
-            script.injectionPoint = WebEngineScript.DocumentReady;
-            script.worldId = WebEngineScript.MainWorld;
-            script.name = "OverridePrimaryBackground";
-            script.sourceUrl = Qt.resolvedUrl("transparent_background.js");
-            urlRotationWebProfile.userScripts.insert(script);
-        }
     }
 
     // One persistent WebEngineView per URL item — pages stay loaded in memory
@@ -33,15 +24,32 @@ Item {
             id: webViewDelegate
             anchors.fill: parent
             z: 3
-            opacity: (typeof urlRotationManager !== "undefined"
+            readonly property bool shown: typeof urlRotationManager !== "undefined"
                      && urlRotationManager !== null
                      && urlRotationManager.webViewVisible
-                     && urlRotationManager.currentUrl === modelData.url) ? 1.0 : 0.0
-            visible: opacity > 0
+                     && urlRotationManager.currentUrl === modelData.url
+            // Qt Quick treats opacity 0 as "not visible", and WebEngine then reports the page as
+            // hidden. Pages (e.g. Home Assistant dashboards) refresh themselves when they become
+            // visible again. Keep a practically invisible, non-zero opacity so the page stays
+            // "visible" to Chromium while off screen, and disable input while hidden.
+            opacity: shown ? 1.0 : 0.004
+            enabled: shown
             profile: urlRotationWebProfile
+            // Only Home Assistant pages get the transparent background (so the video shows through)
+            property var transparentBackgroundScript: {
+                if (!modelData.homeAssistant)
+                    return null
+                var script = WebEngine.script()
+                script.name = "OverridePrimaryBackground"
+                script.injectionPoint = WebEngineScript.DocumentReady
+                script.worldId = WebEngineScript.MainWorld
+                script.sourceUrl = Qt.resolvedUrl("transparent_background.js")
+                return script
+            }
+            userScripts.collection: transparentBackgroundScript ? [transparentBackgroundScript] : []
             url: modelData.url
             zoomFactor: modelData.zoomFactor || 1.0
-            backgroundColor: "transparent"
+            backgroundColor: modelData.homeAssistant ? "transparent" : "white"
 
             Behavior on opacity {
                 NumberAnimation { duration: 500; easing.type: Easing.InOutQuad }
@@ -49,6 +57,11 @@ Item {
 
             Component.onCompleted: {
                 console.log("URL rotation: loaded persistent view for", modelData.url)
+            }
+            // Log every real page load; after the first one, further loads mean a reload happened
+            onLoadingChanged: function(loadRequest) {
+                if (loadRequest.status === WebEngineView.LoadStartedStatus)
+                    console.log("URL rotation: page load started for", modelData.url)
             }
 
             // Periodically reload the page to keep dashboards/content fresh.

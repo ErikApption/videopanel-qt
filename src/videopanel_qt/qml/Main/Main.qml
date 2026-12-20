@@ -110,6 +110,24 @@ Window {
         onTriggered: {}
     }
 
+    // Pause video while a non-Home-Assistant rotation page covers it; resume afterwards
+    Connections {
+        target: typeof urlRotationManager !== "undefined" ? urlRotationManager : null
+        property bool pausedByRotation: false
+        function onPauseVideoChanged() {
+            if (urlRotationManager.pauseVideo) {
+                if (mediaPlayer.playbackState === MediaPlayer.PlayingState) {
+                    pausedByRotation = true
+                    mediaPlayer.pause()
+                }
+            } else if (pausedByRotation) {
+                pausedByRotation = false
+                if (mediaPlayer.playbackState === MediaPlayer.PausedState) {
+                    mediaPlayer.play()
+                }
+            }
+        }
+    }
     // Inactivity timer for auto-closing browser
     Timer {
         id: inactivityTimer

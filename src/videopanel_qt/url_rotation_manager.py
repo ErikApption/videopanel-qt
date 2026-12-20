@@ -39,15 +39,19 @@ class URLRotationManager(QObject):
     webViewVisibleChanged = Signal()
     pausedChanged = Signal()
     currentZoomFactorChanged = Signal()
+    pauseVideoChanged = Signal()
 
     def __init__(
         self,
         items: List[URLRotationItem],
         inactivity_seconds: int = 30,
+        home_assistant_url: Optional[str] = None,
         parent: Optional[QObject] = None,
     ):
         super().__init__(parent)
-        self._items = items
+        self._ha_base_url = (home_assistant_url or "").rstrip("/")
+        self._items = [self._resolve(item) for item in items]
+        self._pause_video = False
         self._current_index = 0
         self._current_url = ""
         self._current_zoom_factor = 1.0
@@ -79,6 +83,11 @@ class URLRotationManager(QObject):
     @Property(bool, notify=pausedChanged)
     def paused(self) -> bool:
         return self._paused
+
+    @Property(bool, notify=pauseVideoChanged)
+    def pauseVideo(self) -> bool:
+        """True while a non-Home-Assistant page is shown; video playback should be paused."""
+        return self._pause_video
 
     @Property(float, notify=currentZoomFactorChanged)
     def currentZoomFactor(self) -> float:
@@ -120,6 +129,7 @@ class URLRotationManager(QObject):
         self._inactivity_timer.stop()
         self._set_url("")
         self._set_visible(False)
+        self._set_pause_video(False)
         logger.info("URLRotationManager: stopped")
 
     @Slot()
@@ -151,6 +161,28 @@ class URLRotationManager(QObject):
             self._advance()
 
     # --- Private ---
+
+    def _resolve(self, item: URLRotationItem) -> URLRotationItem:
+        """Turn a HomeAssistant path into a full URL on the configured instance."""
+        if not item.home_assistant:
+            return item
+        if not self._ha_base_url:
+            logger.warning(
+                "URLRotationManager: HomeAssistant item '%s' ignored, no Home Assistant instance configured",
+                item.home_assistant,
+            )
+            return item.model_copy(update={"home_assistant": None, "url": None})
+        return item.model_copy(update={"url": self._ha_base_url + item.home_assistant})
+
+    @property
+    def items(self) -> List[URLRotationItem]:
+        """Items with HomeAssistant paths resolved to full URLs."""
+        return self._items
+
+    def _set_pause_video(self, pause: bool):
+        if self._pause_video != pause:
+            self._pause_video = pause
+            self.pauseVideoChanged.emit()
 
     def _resume_from_inactivity(self):
         """Called when inactivity timer fires after user stopped interacting."""
@@ -190,6 +222,8 @@ class URLRotationManager(QObject):
             self._set_zoom_factor(item.zoom_factor if item.zoom_factor else 1.0)
             self._set_url(item.url)
             self._set_visible(True)
+            # Only Home Assistant pages are transparent over the video; others cover it
+            self._set_pause_video(not item.home_assistant)
         else:
             logger.info(
                 f"URLRotationManager: activating video-only [{self._current_index}] "
@@ -197,6 +231,7 @@ class URLRotationManager(QObject):
             )
             self._set_url("")
             self._set_visible(False)
+            self._set_pause_video(False)
 
         # Schedule next item
         self._timer.start(duration_ms)

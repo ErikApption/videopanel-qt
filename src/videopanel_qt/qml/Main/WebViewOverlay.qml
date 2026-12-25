@@ -53,7 +53,7 @@ Item {
                 when: webViewDelegate.shown
             }
             profile: urlRotationWebProfile
-            // Only Home Assistant pages get the transparent background (so the video shows through)
+            // Home Assistant pages get a transparent background (so the video shows through)
             property var transparentBackgroundScript: {
                 if (!modelData.homeAssistant)
                     return null
@@ -64,7 +64,23 @@ Item {
                 script.sourceUrl = Qt.resolvedUrl("transparent_background.js")
                 return script
             }
-            userScripts.collection: transparentBackgroundScript ? [transparentBackgroundScript] : []
+            // Optional Tampermonkey-style user script from the layout's TMScript option
+            property var userScript: {
+                if (!modelData.tmScriptSource)
+                    return null
+                var script = WebEngine.script()
+                script.name = "TMScript " + modelData.tmScriptName
+                script.injectionPoint = WebEngineScript[modelData.tmScriptInjectionPoint]
+                script.worldId = WebEngineScript.MainWorld
+                script.sourceCode = modelData.tmScriptSource
+                return script
+            }
+            userScripts.collection: {
+                var list = []
+                if (transparentBackgroundScript) list.push(transparentBackgroundScript)
+                if (userScript) list.push(userScript)
+                return list
+            }
             url: modelData.url
             zoomFactor: modelData.zoomFactor || 1.0
             backgroundColor: modelData.homeAssistant ? "transparent" : "white"

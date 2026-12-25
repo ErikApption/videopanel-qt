@@ -50,6 +50,13 @@ class URLRotationItem(BaseModel):
     zoom_factor: Optional[float] = Field(None, alias='ZoomFactor', gt=0, description='Zoom level for the web page (e.g. 1.5 for 150%)')
     refresh_seconds: Optional[int] = Field(None, alias='RefreshSeconds', gt=0, description='Reload the web page at this interval (in seconds) to keep content fresh; omit to disable')
 
+    tm_script: Optional[str] = Field(
+        None,
+        alias='TMScript',
+        description="Path to a Tampermonkey-style .js user script injected into this page. "
+                    "Relative paths are resolved against the layout directory.",
+    )
+
     @field_validator('url')
     @classmethod
     def validate_url(cls, v: Optional[str]) -> Optional[str]:

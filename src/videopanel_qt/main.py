@@ -71,6 +71,7 @@ from videopanel_qt.screensaver_manager import ScreenSaverManager, SystemIdleMoni
 from videopanel_qt.image_color_sampler import ImageColorSampler
 from videopanel_qt.browser_launcher import BrowserLauncher
 from videopanel_qt.url_rotation_manager import URLRotationManager
+from videopanel_qt.tm_script import load_tm_script, resolve_script_path
 
 
 def truncate_title(title: str, max_words: int = 10) -> str:
@@ -1069,9 +1070,22 @@ def main():
             engine.rootContext().setContextProperty("urlRotationProfile", url_rotation_profile)
             # Expose URL items as a list of dicts for QML to create persistent WebEngineViews
             url_items_for_qml = []
+            script_dirs = [getattr(loader, "playlist_dir", None), getattr(loader, "config_dir", None)]
             for item in url_rotation_manager.items:
                 if item.url:
+                    tm = None
+                    if item.tm_script:
+                        tm_path = resolve_script_path(item.tm_script, script_dirs)
+                        if tm_path is None:
+                            logger.error(f"TMScript '{item.tm_script}' not found for {item.url}, skipping script")
+                        else:
+                            tm = load_tm_script(tm_path)
+                            if tm:
+                                logger.info(f"TMScript '{tm.name}' ({tm_path}) will be injected into {item.url}")
                     url_items_for_qml.append({
+                        "tmScriptSource": tm.source if tm else "",
+                        "tmScriptName": tm.name if tm else "",
+                        "tmScriptInjectionPoint": tm.injection_point if tm else "",
                         "url": item.url,
                         "homeAssistant": bool(item.home_assistant),
                         "zoomFactor": item.zoom_factor if item.zoom_factor else 1.0,

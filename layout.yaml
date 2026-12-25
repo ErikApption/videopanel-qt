@@ -12,6 +12,7 @@ URLRotation:
     DurationSeconds: 10
     Preload: true
     ZoomFactor: 1.5    
+    TMScript: webscripts/windy-satellite.js
   - HomeAssistant: "/dashboard-birds2/panel?kiosk"
     DurationSeconds: 10
     Preload: true    

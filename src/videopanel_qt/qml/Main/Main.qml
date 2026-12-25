@@ -172,17 +172,42 @@ Window {
     // Mouse inactivity timer to restore bars
     Timer {
         id: mouseInactivityTimer
-        interval: 1000
+        // Longer over a web page so there is time to reach the menu buttons
+        interval: mainWindow.pageShown ? 5000 : 1000
         running: false
         repeat: false
         onTriggered: {
-            if (!mainWindow.barsVisible) {
+            if (centerButtons.hovered) {
+                restart()
+            } else if (!mainWindow.barsVisible) {
                 console.log("Mouse inactive, showing bars")
                 mainWindow.barsVisible = true
             }
         }
     }
     
+    // Hide the bars (showing the center menu) after significant mouse movement in fullscreen
+    readonly property bool pageShown: typeof urlRotationManager !== "undefined"
+            && urlRotationManager !== null && urlRotationManager.webViewVisible
+    function handleMouseMove(x, y) {
+        if (!isFullScreen && !pageShown) return
+        if (!mouseInitialized) {
+            mouseInitialized = true
+            lastMousePos = Qt.point(x, y)
+            return
+        }
+        var dx = Math.abs(x - lastMousePos.x)
+        var dy = Math.abs(y - lastMousePos.y)
+        if (Math.sqrt(dx * dx + dy * dy) > mouseMovementThreshold) {
+            if (barsVisible) {
+                console.log("Significant mouse movement, hiding bars")
+                barsVisible = false
+            }
+            mouseInactivityTimer.restart()
+        }
+        lastMousePos = Qt.point(x, y)
+    }
+
     // Global mouse area to track movement
     MouseArea {
         id: mouseTracker
@@ -192,29 +217,8 @@ Window {
         propagateComposedEvents: true
         
         onPositionChanged: function(mouse) {
-            if (!mainWindow.isFullScreen) return
-            
-            if (!mainWindow.mouseInitialized) {
-                mainWindow.mouseInitialized = true
-                mainWindow.lastMousePos = Qt.point(mouse.x, mouse.y)
-                return
-            }
-
-            var dx = Math.abs(mouse.x - mainWindow.lastMousePos.x)
-            var dy = Math.abs(mouse.y - mainWindow.lastMousePos.y)
-            var movement = Math.sqrt(dx * dx + dy * dy)
-            
-            if (movement > mainWindow.mouseMovementThreshold) {
-                if (mainWindow.barsVisible) {
-                    console.log("Significant mouse movement, hiding bars")
-                    mainWindow.barsVisible = false
-                }
-                mouseInactivityTimer.restart()
-            }
-            
-            mainWindow.lastMousePos = Qt.point(mouse.x, mouse.y)
+            mainWindow.handleMouseMove(mouse.x, mouse.y)
         }
-        
         onClicked: function(mouse) {
             mouse.accepted = false
         }
@@ -261,6 +265,7 @@ Window {
 
             // Center buttons (Open Browser and Close Application)
             CenterButtons {
+                id: centerButtons
                 anchors.centerIn: parent
                 mainWindow: mainWindow
                 mediaPlayer: mediaPlayer
@@ -268,7 +273,9 @@ Window {
             }
 
             // URL Rotation WebEngineView overlay
-            WebViewOverlay {}
+            WebViewOverlay {
+                onMouseMoved: function(x, y) { mainWindow.handleMouseMove(x, y) }
+            }
         }
 
         // Status information

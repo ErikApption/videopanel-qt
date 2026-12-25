@@ -1,10 +1,20 @@
 import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
 import QtWebEngine
 import Main 1.0
 
 Item {
     id: root
     anchors.fill: parent
+
+    // Emitted (window coordinates) when the mouse moves over a read-only page
+    signal mouseMoved(real x, real y)
+
+    readonly property bool interactive: typeof urlRotationManager !== "undefined"
+             && urlRotationManager !== null && urlRotationManager.interactive
+    readonly property real tabBarHeight: 48
+    property string activeTitle: ""
 
     // Persistent profile preserves cookies/localStorage across sessions
     WebEngineProfile {
@@ -23,6 +33,7 @@ Item {
         WebEngineView {
             id: webViewDelegate
             anchors.fill: parent
+            anchors.topMargin: shown && root.interactive ? root.tabBarHeight : 0
             z: 3
             readonly property bool shown: typeof urlRotationManager !== "undefined"
                      && urlRotationManager !== null
@@ -33,7 +44,14 @@ Item {
             // visible again. Keep a practically invisible, non-zero opacity so the page stays
             // "visible" to Chromium while off screen, and disable input while hidden.
             opacity: shown ? 1.0 : 0.004
-            enabled: shown
+            // Pages are read-only (no mouse/keyboard input) unless the user chose "Interact"
+            enabled: shown && root.interactive
+            Binding {
+                target: root
+                property: "activeTitle"
+                value: webViewDelegate.title || modelData.url
+                when: webViewDelegate.shown
+            }
             profile: urlRotationWebProfile
             // Only Home Assistant pages get the transparent background (so the video shows through)
             property var transparentBackgroundScript: {
@@ -77,34 +95,81 @@ Item {
                     webViewDelegate.reload()
                 }
             }
+        }
+    }
 
-            // Detect user interaction to pause rotation
-            MouseArea {
-                anchors.fill: parent
-                propagateComposedEvents: true
-                hoverEnabled: true
-                acceptedButtons: Qt.AllButtons
+    // Swallows mouse input over a read-only page and reports movement so the menu can open
+    MouseArea {
+        anchors.fill: parent
+        z: 4
+        visible: typeof urlRotationManager !== "undefined" && urlRotationManager !== null
+                 && urlRotationManager.webViewVisible && !root.interactive
+        hoverEnabled: true
+        acceptedButtons: Qt.AllButtons
+        onPositionChanged: function(mouse) {
+            var p = mapToItem(null, mouse.x, mouse.y)
+            root.mouseMoved(p.x, p.y)
+        }
+        onWheel: function(wheel) { wheel.accepted = true }
+    }
 
-                onPressed: function(mouse) {
-                    if (typeof urlRotationManager !== "undefined" && urlRotationManager !== null) {
-                        urlRotationManager.pauseRotation()
-                    }
-                    mouse.accepted = false
+    // Tab holding the page while interacting; the close button returns to read-only rotation
+    Rectangle {
+        id: tabStrip
+        visible: root.interactive
+        z: 5
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: root.tabBarHeight
+        color: Theme.topBarBackground
+
+        TabBar {
+            id: tabBar
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            width: Math.min(parent.width, 480)
+            background: Rectangle { color: "transparent" }
+
+            TabButton {
+                id: pageTab
+                checked: true
+                implicitHeight: root.tabBarHeight
+                background: Rectangle {
+                    color: Theme.bottomBarBackground
+                    border.color: Theme.border
+                    border.width: 1
                 }
-
-                onPositionChanged: function(mouse) {
-                    if (typeof urlRotationManager !== "undefined" && urlRotationManager !== null
-                        && urlRotationManager.paused) {
-                        urlRotationManager.resetInactivityTimer()
+                contentItem: RowLayout {
+                    spacing: 8
+                    Text {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        text: root.activeTitle
+                        elide: Text.ElideRight
+                        color: Theme.textPrimary
+                        font.family: Theme.family
+                        font.pixelSize: 18
+                        verticalAlignment: Text.AlignVCenter
                     }
-                    mouse.accepted = false
-                }
-
-                onWheel: function(wheel) {
-                    if (typeof urlRotationManager !== "undefined" && urlRotationManager !== null) {
-                        urlRotationManager.pauseRotation()
+                    ToolButton {
+                        id: closeTabButton
+                        text: "\u2715"
+                        Layout.rightMargin: 4
+                        onClicked: urlRotationManager.endInteraction()
+                        contentItem: Text {
+                            text: closeTabButton.text
+                            color: Theme.textPrimary
+                            font.pixelSize: 18
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                        background: Rectangle {
+                            radius: 4
+                            color: closeTabButton.hovered ? "#40FFFFFF" : "transparent"
+                        }
                     }
-                    wheel.accepted = false
                 }
             }
         }

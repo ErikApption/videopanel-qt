@@ -6,7 +6,7 @@ When a URL is present, the QML WebEngineView displays it.
 When no URL is present (video-only period), the WebEngineView is hidden.
 
 Supports:
-  - Pause/resume on user interaction (mouse activity on the web view)
+  - Read-only web pages; an explicit "Interact" mode pauses rotation until it is ended
   - Preloading URLs before display
   - Persistent browser sessions via WebEngineProfile storage
 """
@@ -29,7 +29,8 @@ class URLRotationManager(QObject):
     Exposes properties to QML:
       - currentUrl: the URL to display (empty string means video-only)
       - webViewVisible: whether the WebEngineView should be shown
-      - paused: whether rotation is paused due to user interaction
+      - paused: whether rotation is paused (while interacting)
+      - interactive: whether the current page is in interactive (tabbed) mode
 
     Cycles through URLRotation items from the layout config on a timer,
     updating the properties so the QML layer can react.
@@ -38,6 +39,7 @@ class URLRotationManager(QObject):
     currentUrlChanged = Signal()
     webViewVisibleChanged = Signal()
     pausedChanged = Signal()
+    interactiveChanged = Signal()
     currentZoomFactorChanged = Signal()
     pauseVideoChanged = Signal()
 
@@ -58,17 +60,14 @@ class URLRotationManager(QObject):
         self._web_view_visible = False
         self._running = False
         self._paused = False
+        self._interactive = False
+        # Kept for config compatibility; rotation no longer auto-resumes on inactivity.
         self._inactivity_seconds = inactivity_seconds
 
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self._advance)
 
-        # Inactivity timer: resumes rotation after no interaction
-        self._inactivity_timer = QTimer(self)
-        self._inactivity_timer.setSingleShot(True)
-        self._inactivity_timer.setInterval(self._inactivity_seconds * 1000)
-        self._inactivity_timer.timeout.connect(self._resume_from_inactivity)
 
     # --- Qt Properties exposed to QML ---
 
@@ -83,6 +82,10 @@ class URLRotationManager(QObject):
     @Property(bool, notify=pausedChanged)
     def paused(self) -> bool:
         return self._paused
+
+    @Property(bool, notify=interactiveChanged)
+    def interactive(self) -> bool:
+        return self._interactive
 
     @Property(bool, notify=pauseVideoChanged)
     def pauseVideo(self) -> bool:
@@ -125,39 +128,34 @@ class URLRotationManager(QObject):
         """Stop the URL rotation and hide the web view."""
         self._running = False
         self._paused = False
+        self._set_interactive(False)
         self._timer.stop()
-        self._inactivity_timer.stop()
         self._set_url("")
         self._set_visible(False)
         self._set_pause_video(False)
         logger.info("URLRotationManager: stopped")
 
     @Slot()
-    def pauseRotation(self):
-        """Pause rotation due to user interaction with the web view."""
-        if not self._paused and self._running:
-            self._paused = True
-            self._timer.stop()
-            self.pausedChanged.emit()
-            logger.info("URLRotationManager: rotation paused (user interaction)")
-            # Start inactivity timer to auto-resume
-            self._inactivity_timer.start()
+    def startInteraction(self):
+        """Stop the rotation and let the user interact with the current page."""
+        if not self._running or self._interactive or not self._current_url:
+            return
+        self._timer.stop()
+        self._paused = True
+        self.pausedChanged.emit()
+        self._set_interactive(True)
+        logger.info("URLRotationManager: interaction started, rotation paused")
 
     @Slot()
-    def resetInactivityTimer(self):
-        """Reset the inactivity timer (called on continued user activity)."""
-        if self._paused:
-            self._inactivity_timer.start()
-
-    @Slot()
-    def resumeRotation(self):
-        """Resume rotation (e.g. after inactivity timeout)."""
-        if self._paused and self._running:
-            self._paused = False
-            self._inactivity_timer.stop()
-            self.pausedChanged.emit()
-            logger.info("URLRotationManager: rotation resumed")
-            # Advance to next item immediately
+    def endInteraction(self):
+        """Return the page to read-only mode and resume the rotation."""
+        if not self._interactive:
+            return
+        self._set_interactive(False)
+        self._paused = False
+        self.pausedChanged.emit()
+        logger.info("URLRotationManager: interaction ended, rotation resumed")
+        if self._running:
             self._advance()
 
     # --- Private ---
@@ -184,12 +182,10 @@ class URLRotationManager(QObject):
             self._pause_video = pause
             self.pauseVideoChanged.emit()
 
-    def _resume_from_inactivity(self):
-        """Called when inactivity timer fires after user stopped interacting."""
-        logger.info(
-            f"URLRotationManager: inactivity timeout ({self._inactivity_seconds}s), resuming rotation"
-        )
-        self.resumeRotation()
+    def _set_interactive(self, interactive: bool):
+        if self._interactive != interactive:
+            self._interactive = interactive
+            self.interactiveChanged.emit()
 
     def _set_url(self, url: str):
         if self._current_url != url:

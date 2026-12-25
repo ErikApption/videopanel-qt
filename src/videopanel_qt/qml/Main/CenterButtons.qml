@@ -6,7 +6,9 @@ import QtQuick.Window
 
 Row {
     id: centerButtonsContainer
-    z: 2
+    z: 10
+    readonly property bool hovered: menuHover.hovered
+    HoverHandler { id: menuHover }
     spacing: 20
     // Parent passes mainWindow reference
     property var mainWindow
@@ -15,7 +17,10 @@ Row {
     // Parent passes browserLauncher reference
     property var browserLauncher
 
-    opacity: (mainWindow && !mainWindow.barsVisible && mainWindow.isFullScreen) ? 1.0 : 0.0
+    readonly property bool rotationAvailable: typeof urlRotationManager !== "undefined" && urlRotationManager !== null
+    readonly property bool pageShown: rotationAvailable && urlRotationManager.webViewVisible
+    readonly property bool interacting: rotationAvailable && urlRotationManager.interactive
+    opacity: (mainWindow && !mainWindow.barsVisible && (mainWindow.isFullScreen || pageShown) && !interacting) ? 1.0 : 0.0
     visible: opacity > 0
     
     Behavior on opacity {
@@ -114,6 +119,46 @@ Row {
         }
     }
     
+    // Interact button: stops the rotation and opens the current page in a tab
+    Rectangle {
+        id: interactButton
+        visible: centerButtonsContainer.pageShown
+        width: 250
+        height: 100
+        radius: 10
+        color: Theme.topBarBackground
+        border.color: Theme.border
+        border.width: 2
+        Column {
+            anchors.centerIn: parent
+            spacing: 6
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "\uf25a"  // fa-hand-pointer
+                font.pixelSize: 40
+                font.family: Theme.iconFamily
+                color: Qt.darker(Theme.textPrimary, 1.2)
+            }
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "Interact"
+                color: Theme.textPrimary
+                font.pixelSize: 20
+                font.bold: true
+                font.family: Theme.family
+                font.variableAxes: Theme.fontVariableAxesBold
+            }
+        }
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onEntered: parent.color = Qt.lighter(Theme.topBarBackground, 1.2)
+            onExited: parent.color = Theme.topBarBackground
+            onClicked: urlRotationManager.startInteraction()
+        }
+    }
+
     // Close Application button (always present)
     Rectangle {
         id: closeButton

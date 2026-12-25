@@ -28,7 +28,7 @@ export QSG_RHI_BACKEND=opengl
 # Forces Chromium's Ozone engine auto-detection on modern builds (Chromium 130+)
 export ELECTRON_OZONE_PLATFORM_HINT=auto
 export CHROMIUM_OZONE_PLATFORM_HINT=auto
-
+export QTWEBENGINE_CHROMIUM_FLAGS="--use-gl=angle --use-angle=swiftshader-webgl --enable-unsafe-swiftshader"
 # Optional: Add this if libmali stutters during heavy UI rendering
 export QSG_RENDER_LOOP=basic
 

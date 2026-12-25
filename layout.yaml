@@ -4,10 +4,14 @@
 RotationTimerSeconds: 10
 
 URLRotation:
-  # - URL: "https://www.windy.com/-Rain-thunder-rain?rain,45.430,-75.522,11"
-  #   DurationSeconds: 10
-  #   Preload: true
-  #   ZoomFactor: 1.5
+  - URL: "https://www.windy.com/-Rain-thunder-rain?rain,45.430,-75.522,11"
+    DurationSeconds: 10
+    Preload: true
+    ZoomFactor: 1.5
+  - URL: "https://www.windy.com/-Satellite-satellite?satellite,45.430,-75.522,5"
+    DurationSeconds: 10
+    Preload: true
+    ZoomFactor: 1.5    
   - HomeAssistant: "/dashboard-birds2/panel?kiosk"
     DurationSeconds: 10
     Preload: true    
